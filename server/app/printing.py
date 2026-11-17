@@ -165,7 +165,9 @@ class PrintManager:
                     return
             self._adopt(db, machine, s)
             return
-        if active is None and not machine.needs_clear and s.state in ("idle", "finished"):
+        # A printer stays "failed" after a failed or cancelled print until it starts another,
+        # so once the bed is cleared that counts as ready too.
+        if active is None and not machine.needs_clear and s.state in ("idle", "finished", "failed"):
             with self._lock:
                 if machine.id in self._sending:
                     return
