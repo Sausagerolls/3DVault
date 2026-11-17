@@ -377,7 +377,17 @@ export function JobList({ machineId, modelId }: { machineId?: number; modelId?: 
               <td className="ellipsis">
                 {place >= 0 && <span className="dim" style={{ marginRight: 6 }}>{place + 1}.</span>}
                 {machineId != null && j.model_id ? <Link className="link" to={`/models/${j.model_id}`}>{j.model_name}</Link> : machineId != null ? j.model_name : j.machine_name}
-                {j.error && <div style={{ color: "var(--danger)", fontSize: 12 }}>{j.error}</div>}
+                {j.error && (
+                  <div style={{ color: "var(--danger)", fontSize: 12, whiteSpace: "normal" }}>
+                    {j.error}
+                    {j.error_url && (
+                      <>
+                        {" "}
+                        <a className="link" href={j.error_url} target="_blank" rel="noreferrer">What to do</a>
+                      </>
+                    )}
+                  </div>
+                )}
               </td>
               <td className="dim" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
                 {[j.external ? "Started outside 3DVault" : j.user, new Date(j.finished_at ?? j.created_at).toLocaleString()].filter(Boolean).join(" · ")}

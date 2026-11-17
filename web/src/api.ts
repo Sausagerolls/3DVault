@@ -97,6 +97,8 @@ export type PrintJob = {
   total_layers: number | null;
   remaining_s: number | null;
   error: string;
+  /** Help page for the printer error code in error, when it names one. */
+  error_url?: string;
   created_at: string;
   finished_at: string | null;
 };

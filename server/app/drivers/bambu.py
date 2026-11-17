@@ -71,6 +71,10 @@ def merge(into: dict, update: dict) -> None:
             into[k] = v
 
 
+# Print error codes that mean someone cancelled the print rather than that it failed.
+CANCELLED_CODES = {0x0300400C, 0x0500400E}
+
+
 def parse_status(p: dict) -> Status:
     """Turn the merged "print" report into a Status."""
     s = Status(state=GCODE_STATES.get(str(p.get("gcode_state", "")).upper(), "idle"))
@@ -95,6 +99,10 @@ def parse_status(p: dict) -> Status:
                 remaining=remain if isinstance(remain, int) and remain >= 0 else None,
             ))
     err = int(p.get("print_error") or 0)
+    if err in CANCELLED_CODES and s.state == "failed":
+        # Stopping a print on the printer or in Bambu's apps ends it as "failed" with one of these.
+        s.state, s.message = "idle", "Cancelled on the printer"
+        err = 0
     if err and s.state in ("failed", "paused"):
         e = printer_errors.print_error(err)
         s.alerts.append(e)

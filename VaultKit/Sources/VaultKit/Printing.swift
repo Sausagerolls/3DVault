@@ -178,6 +178,8 @@ public struct PrintJob: Codable, Hashable, Identifiable, Sendable {
     public let totalLayers: Int?
     public let remainingS: Int?
     public let error: String
+    /// Help page for the printer error code in `error`, when it names one. Older servers leave it out.
+    public let errorUrl: String?
     public let createdAt: Date
     public let startedAt: Date?
     public let finishedAt: Date?

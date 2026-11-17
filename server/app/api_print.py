@@ -16,7 +16,7 @@ from .db import get_db
 from .drivers import DRIVERS, DriverError, Status
 from .formats import print_format, sliced_3mf_info
 from .library import file_path
-from . import prepare, services, slicer, toolpaths
+from . import prepare, printer_errors, services, slicer, toolpaths
 from .mesh import MeshError
 from .models import File, Machine, Model, Printer, PrintJob, SliceTask, User
 from .printing import ACTIVE, QUEUE_ORDER, manager
@@ -216,6 +216,7 @@ async def camera(machine_id: int, user: User = Depends(current_user)):
 
 
 def _job_out(j: PrintJob) -> dict:
+    error, error_url = printer_errors.explain_job_error(j.error)
     return {
         "id": j.id,
         "machine_id": j.machine_id,
@@ -233,7 +234,8 @@ def _job_out(j: PrintJob) -> dict:
         "layer": j.layer,
         "total_layers": j.total_layers,
         "remaining_s": j.remaining_s,
-        "error": j.error,
+        "error": error,
+        "error_url": error_url,
         "created_at": j.created_at,
         "started_at": j.started_at,
         "finished_at": j.finished_at,

@@ -7,6 +7,7 @@ nothing about the printers is sent.
 """
 
 import json
+import re
 import logging
 import threading
 import time
@@ -124,3 +125,23 @@ def hms(attr: int, code: int) -> dict:
         "url": help_url("device_hms", full),
         "severity": _SEVERITY.get((code >> 16) & 0xFFFF, "warning"),
     }
+
+
+_LEGACY = re.compile(r"^Printer error ([0-9A-F]{8})\. Check the printer screen\.$")
+_CODE = re.compile(r"\b(?:error|Code) ([0-9A-F]{4})_?([0-9A-F]{4})(?:_?([0-9A-F]{4})_?([0-9A-F]{4}))?\b")
+
+
+def explain_job_error(error: str) -> tuple[str, str]:
+    """A job's saved error with its meaning filled in, and a help link if it names a code.
+
+    Jobs that failed before descriptions existed only saved "Printer error XXXXXXXX".
+    """
+    m = _LEGACY.match(error or "")
+    if m:
+        e = print_error(int(m.group(1), 16))
+        return (f"{e['text']} (error {e['code']})" if e["text"] else error), e["url"]
+    m = _CODE.search(error or "")
+    if m:
+        code = "".join(g for g in m.groups() if g)
+        return error, help_url("device_hms" if len(code) == 16 else "device_error", code)
+    return error, ""

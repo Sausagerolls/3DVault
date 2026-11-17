@@ -709,6 +709,10 @@ struct JobRow: View {
                     .font(.caption).foregroundStyle(.secondary)
                 if !job.error.isEmpty {
                     Text(job.error).font(.caption).foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let link = job.errorUrl.flatMap(URL.init(string:)) {
+                        Link("What to do", destination: link).font(.caption)
+                    }
                 }
             }
             Spacer()
