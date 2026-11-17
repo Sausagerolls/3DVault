@@ -85,6 +85,11 @@ def _ensure() -> None:
     threading.Thread(target=_fetch, name="bambu-error-codes", daemon=True).start()
 
 
+def warm() -> None:
+    """Start loading the descriptions in the background, if they aren't already."""
+    _ensure()
+
+
 def describe(kind: str, code: str) -> str:
     """The description for a code, or "" when it isn't known (yet)."""
     _ensure()

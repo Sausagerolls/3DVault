@@ -175,6 +175,8 @@ class BambuDriver(Driver):
     fields = [("host", "IP address", False), ("serial", "Serial number", False), ("secret", "LAN access code", True)]
 
     def __init__(self, config):
+        # Fetch the error descriptions now, so they're ready before the first error.
+        printer_errors.warm()
         super().__init__(config)
         self._lock = threading.Lock()
         self._state: dict = {}
