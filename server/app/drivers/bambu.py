@@ -19,6 +19,7 @@ import struct
 import threading
 import time
 
+from .. import printer_errors
 from .base import AmsSlot, Driver, DriverError, PrintRequest, Status, Temp
 
 log = logging.getLogger("vault.bambu")
@@ -93,9 +94,18 @@ def parse_status(p: dict) -> Status:
                 color="#" + str(tray.get("tray_color", ""))[:6] if tray.get("tray_color") else "",
                 remaining=remain if isinstance(remain, int) and remain >= 0 else None,
             ))
-    err = p.get("print_error") or 0
-    if s.state == "failed" and err:
-        s.message = f"Printer error {int(err):08X}. Check the printer screen."
+    err = int(p.get("print_error") or 0)
+    if err and s.state in ("failed", "paused"):
+        e = printer_errors.print_error(err)
+        s.alerts.append(e)
+        s.message = f"{e['text']} (error {e['code']})" if e["text"] else f"Printer error {e['code']}. Check the printer screen."
+    for h in p.get("hms") or []:
+        try:
+            alert = printer_errors.hms(int(h.get("attr", 0)), int(h.get("code", 0)))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if alert["code"] not in {a["code"] for a in s.alerts}:
+            s.alerts.append(alert)
     return s
 
 

@@ -76,7 +76,10 @@ export type PrinterStatus = {
   bed: { temp: number | null; target: number | null };
   ams: { unit: number; slot: number; type: string; color: string; remaining: number | null }[];
   message: string;
+  alerts?: PrinterAlert[];
 };
+/** An error or warning from the printer. text is "" when its meaning isn't known. */
+export type PrinterAlert = { code: string; text: string; url: string; severity: "error" | "warning" | "info" };
 export type PrintJob = {
   id: number;
   machine_id: number;

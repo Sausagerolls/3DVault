@@ -6,6 +6,7 @@ import {
   uploadForm,
   type Machine,
   type ModelDetail,
+  type PrinterAlert,
   type PrintInfo,
   type PrintJob,
   type SliceTask,
@@ -190,8 +191,9 @@ function PrinterCard({ m }: { m: Machine }) {
           </div>
         </div>
       ) : (
-        s.message && <p className="dim" style={{ margin: 0, color: s.state === "failed" ? "var(--danger)" : undefined }}>{s.message}</p>
+        s.message && !s.alerts?.length && <p className="dim" style={{ margin: 0, color: s.state === "failed" ? "var(--danger)" : undefined }}>{s.message}</p>
       )}
+      <PrinterAlerts alerts={s.alerts} />
       {m.needs_clear && (
         <div className="row" style={{ gap: 8 }}>
           <span className="grow" style={{ color: "#d9822b" }}>Clear the bed before the next print starts.</span>
@@ -226,6 +228,27 @@ function PrinterCard({ m }: { m: Machine }) {
       </div>
       {showQueue && <JobList machineId={m.id} />}
     </section>
+  );
+}
+
+/** The printer's errors and warnings, with what each code means and a link to the maker's help. */
+function PrinterAlerts({ alerts }: { alerts?: PrinterAlert[] }) {
+  if (!alerts?.length) return null;
+  const colour = (a: PrinterAlert) => (a.severity === "error" ? "var(--danger)" : a.severity === "warning" ? "#d9822b" : "var(--text-dim)");
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      {alerts.map((a) => (
+        <div key={a.code} className="printer-alert" style={{ borderLeft: `3px solid ${colour(a)}`, paddingLeft: 8 }}>
+          <div style={{ fontSize: 13 }}>{a.text || "The printer reported a problem. Check the printer screen."}</div>
+          <div className="dim" style={{ fontSize: 12 }}>
+            Code {a.code} ·{" "}
+            <a className="link" href={a.url} target="_blank" rel="noreferrer">
+              What to do
+            </a>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

@@ -39,6 +39,9 @@ class Status:
     bed: Temp = field(default_factory=Temp)
     ams: list[AmsSlot] = field(default_factory=list)
     message: str = ""  # printer error or offline reason
+    # Errors and warnings the printer reports, each {code, text, url, severity}. Text is "" when
+    # the meaning isn't known.
+    alerts: list[dict] = field(default_factory=list)
     updated_at: float = field(default_factory=time)
 
     def as_dict(self) -> dict:

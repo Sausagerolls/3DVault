@@ -216,9 +216,11 @@ private struct PrinterCard: View {
                     #endif
                 }
                 .disabled(busy)
-            } else if let msg = s.message, !msg.isEmpty {
+            } else if let msg = s.message, !msg.isEmpty, (s.alerts ?? []).isEmpty {
                 Text(msg).font(.callout).foregroundStyle(s.state == "failed" ? .red : .secondary)
             }
+
+            ForEach(s.alerts ?? []) { alert in PrinterAlertRow(alert: alert) }
 
             if machine.needsClear {
                 HStack {
@@ -420,6 +422,40 @@ private struct PrinterCard: View {
             }
             await refresh()
             busy = false
+        }
+    }
+}
+
+/// One of the printer's errors or warnings, with what it means and a link to the maker's help.
+struct PrinterAlertRow: View {
+    let alert: PrinterAlert
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: alert.severity == "info" ? "info.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(colour)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(alert.text.isEmpty ? "The printer reported a problem. Check the printer screen." : alert.text)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Text("Code \(alert.code)")
+                    if let url = URL(string: alert.url) {
+                        Link("What to do", destination: url)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .textSelection(.enabled)
+    }
+
+    private var colour: Color {
+        switch alert.severity {
+        case "error": .red
+        case "warning": .orange
+        default: .secondary
         }
     }
 }

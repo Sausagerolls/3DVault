@@ -27,8 +27,21 @@ public struct PrinterStatus: Codable, Hashable, Sendable {
     public let bed: PrinterTemp?
     public let ams: [AmsSlot]?
     public let message: String?
+    /// Errors and warnings the printer reports. Older servers leave it out.
+    public let alerts: [PrinterAlert]?
 
     public var isBusy: Bool { ["preparing", "printing", "paused"].contains(state) }
+}
+
+/// An error or warning from the printer, with what it means and a link to the maker's help page.
+public struct PrinterAlert: Codable, Hashable, Sendable, Identifiable {
+    public let code: String
+    /// Empty when the meaning isn't known.
+    public let text: String
+    public let url: String
+    /// error | warning | info
+    public let severity: String
+    public var id: String { code }
 }
 
 public struct BedSize: Codable, Hashable, Sendable {
