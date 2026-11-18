@@ -251,6 +251,8 @@ struct MachineEditor: View {
     @State private var saving = false
     @State private var confirmRemove = false
     @State private var error: String?
+    @State private var cameras: [CameraConfig] = []
+    @State private var editingCamera: CameraDraft?
 
     private var kind: MachineKind? { kinds.first { $0.kind == draft.kind } }
     private var printerProfile: String { draft.slicerPrinter.trimmingCharacters(in: .whitespaces) }
@@ -334,6 +336,31 @@ struct MachineEditor: View {
                 Toggle("Enabled", isOn: $draft.enabled)
             }
 
+            Section {
+                if draft.id == nil {
+                    Text("Save the printer to add network cameras to it.").foregroundStyle(.secondary)
+                } else {
+                    ForEach(cameras) { c in
+                        Button { editingCamera = CameraDraft(camera: c) } label: {
+                            HStack {
+                                Text(c.name).foregroundStyle(.primary)
+                                Spacer()
+                                Text(c.enabled ? "\(c.fps) fps · \(cameraHeightLabel(c.height))" : "Off")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button { editingCamera = CameraDraft() } label: { Label("Add Camera", systemImage: "plus") }
+                }
+            } header: {
+                Text("Network Cameras")
+            } footer: {
+                Text("IP cameras on your network, shown alongside the printer's own camera. Switch between them on the printer's card.")
+            }
+
             if let error {
                 Section { Text(error).foregroundStyle(.red) }
             }
@@ -358,6 +385,12 @@ struct MachineEditor: View {
             Button("Remove Printer", role: .destructive) { remove() }
         }
         .onAppear { colour = Color(hex: draft.installedColour) ?? .gray }
+        .task { await loadCameras() }
+        .navigationDestination(item: $editingCamera) { camera in
+            if let machineId = draft.id {
+                CameraEditor(draft: camera, machineId: machineId) { await loadCameras() }
+            }
+        }
         .task(id: printerProfile) {
             // Typing a name looks up matching profiles, a moment after typing stops.
             guard let client = state.client, printerProfile.count >= 2 else {
@@ -370,6 +403,11 @@ struct MachineEditor: View {
             suggestions = (try? await client.slicerPrinters(query: printerProfile)) ?? []
             filaments = (try? await client.slicerFilaments(printer: printerProfile)) ?? []
         }
+    }
+
+    private func loadCameras() async {
+        guard let client = state.client, let id = draft.id else { return }
+        if let list = try? await client.machineCameras(machine: id) { cameras = list }
     }
 
     private func save() {
@@ -393,6 +431,148 @@ struct MachineEditor: View {
         Task {
             do {
                 try await client.deleteMachine(id)
+                await changed()
+                state.changed()
+                dismiss()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
+func cameraHeightLabel(_ height: Int) -> String { height == 0 ? "Full size" : "\(height)p" }
+
+/// Add a network camera to a printer or change one, with a test picture before saving.
+struct CameraEditor: View {
+    @Environment(AppState.self) private var state
+    @Environment(\.dismiss) private var dismiss
+    @State var draft: CameraDraft
+    let machineId: Int
+    let changed: () async -> Void
+    @State private var preview: PlatformImage?
+    @State private var testing = false
+    @State private var saving = false
+    @State private var confirmRemove = false
+    @State private var error: String?
+
+    private var canSave: Bool {
+        !draft.name.trimmingCharacters(in: .whitespaces).isEmpty && !draft.url.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledField(label: "Name", text: $draft.name, prompt: "Side view")
+                LabeledField(label: "Address", text: $draft.url, prompt: "rtsp://192.168.1.50/stream1")
+                    #if os(iOS)
+                    .keyboardType(.URL)
+                    #endif
+            } footer: {
+                Text("An RTSP stream (rtsp://), an MJPEG stream or a JPEG snapshot address (http://). The camera's manual or app lists them.")
+            }
+
+            Section("Sign In") {
+                LabeledField(label: "User name", text: $draft.username, prompt: "")
+                LabeledContent("Password") {
+                    SecureField("Password", text: $draft.password, prompt: Text(draft.hasPassword ? "Unchanged" : ""))
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+
+            Section {
+                Picker("Frame rate", selection: $draft.fps) {
+                    ForEach(CameraDraft.frameRates, id: \.self) { Text("\($0) fps").tag($0) }
+                }
+                Picker("Resolution", selection: $draft.height) {
+                    ForEach(CameraDraft.heights, id: \.self) { Text($0 == 0 ? "As the camera sends it" : "\($0)p").tag($0) }
+                }
+                Toggle("Show this camera", isOn: $draft.enabled)
+            } footer: {
+                Text("The server scales the picture down and sends no more than this many frames a second. It can't go above what the camera sends. Lower settings use less data and server power.")
+            }
+
+            Section {
+                Button {
+                    test()
+                } label: {
+                    HStack {
+                        Label(testing ? "Connecting…" : "Test Camera", systemImage: "video")
+                        if testing {
+                            Spacer()
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                }
+                .disabled(testing || draft.url.trimmingCharacters(in: .whitespaces).isEmpty)
+                if let preview {
+                    Image(platformImage: preview).resizable().aspectRatio(contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .frame(maxHeight: 240)
+                }
+            }
+
+            if let error {
+                Section { Text(error).foregroundStyle(.red) }
+            }
+
+            if draft.id != nil {
+                Section {
+                    Button("Remove Camera", role: .destructive) { confirmRemove = true }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(draft.id == nil ? "Add Camera" : "Edit Camera")
+        .inlineTitle()
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { save() }.disabled(saving || !canSave)
+            }
+        }
+        .confirmationDialog("Remove the camera \(draft.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove Camera", role: .destructive) { remove() }
+        }
+    }
+
+    private func test() {
+        guard let client = state.client else { return }
+        testing = true
+        preview = nil
+        Task {
+            defer { testing = false }
+            do {
+                let data = try await client.testCamera(draft)
+                preview = PlatformImage(data: data)
+                error = nil
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func save() {
+        guard let client = state.client else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                try await client.saveCamera(draft, machine: machineId)
+                await changed()
+                state.changed()
+                dismiss()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func remove() {
+        guard let client = state.client, let id = draft.id else { return }
+        Task {
+            do {
+                try await client.deleteCamera(id)
                 await changed()
                 state.changed()
                 dismiss()

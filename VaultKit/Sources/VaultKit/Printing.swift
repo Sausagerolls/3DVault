@@ -67,10 +67,72 @@ public struct Machine: Codable, Hashable, Identifiable, Sendable {
     public let enabled: Bool
     public let needsClear: Bool
     public let hasCamera: Bool
+    /// Network cameras added to the printer. Older servers leave it out.
+    public let cameras: [MachineCamera]?
     public let formats: [String]
     public let status: PrinterStatus
     public let activeJob: PrintJob?
     public let queued: Int
+}
+
+/// A network camera watching a printer, as viewers see it.
+public struct MachineCamera: Codable, Hashable, Identifiable, Sendable {
+    public let id: Int
+    public let name: String
+    public let fps: Int
+    public let height: Int
+}
+
+/// A network camera's settings, as admins edit them.
+public struct CameraConfig: Codable, Hashable, Identifiable, Sendable {
+    public let id: Int
+    public let machineId: Int
+    public let name: String
+    public let url: String
+    public let username: String
+    public let hasPassword: Bool
+    public let fps: Int
+    public let height: Int
+    public let enabled: Bool
+}
+
+/// The editable settings of a network camera, new or existing.
+public struct CameraDraft: Hashable, Identifiable, Sendable {
+    public var id: Int?
+    public var name = ""
+    public var url = ""
+    public var username = ""
+    /// Left empty on an existing camera, the server keeps the one it has.
+    public var password = ""
+    public var hasPassword = false
+    public var fps = 5
+    public var height = 720
+    public var enabled = true
+
+    public static let frameRates = [1, 2, 5, 10, 15, 20, 25, 30]
+    /// Heights the server scales to. 0 keeps the camera's own size.
+    public static let heights = [0, 360, 480, 720, 1080, 1440]
+
+    public init() {}
+
+    public init(camera c: CameraConfig) {
+        id = c.id
+        name = c.name
+        url = c.url
+        username = c.username
+        hasPassword = c.hasPassword
+        fps = c.fps
+        height = c.height
+        enabled = c.enabled
+    }
+
+    var json: [String: JSONValue] {
+        [
+            "name": .string(name), "url": .string(url), "username": .string(username),
+            "password": id != nil && password.isEmpty ? .null : .string(password),
+            "fps": .number(Double(fps)), "height": .number(Double(height)), "enabled": .bool(enabled),
+        ]
+    }
 }
 
 /// A type of printer 3DVault can connect to, and the fields it needs to do so.
@@ -407,6 +469,27 @@ extension APIClient {
     }
 
     public func cameraURL(machine: Int) -> URL { url("machines/\(machine)/camera") }
+    public func cameraFrameURL(camera: Int) -> URL { url("cameras/\(camera)/frame") }
+
+    // Network cameras. Changing them is for admins, and the server checks.
+    public func machineCameras(machine: Int) async throws -> [CameraConfig] { try await get("machines/\(machine)/cameras") }
+
+    @discardableResult
+    public func saveCamera(_ draft: CameraDraft, machine: Int) async throws -> CameraConfig {
+        if let id = draft.id {
+            return try await decode(send("cameras/\(id)", method: "PATCH", json: draft.json))
+        }
+        return try await decode(send("machines/\(machine)/cameras", method: "POST", json: draft.json))
+    }
+
+    public func deleteCamera(_ id: Int) async throws { _ = try await send("cameras/\(id)", method: "DELETE") }
+
+    /// One picture from settings that may not be saved yet, as JPEG data.
+    public func testCamera(_ draft: CameraDraft) async throws -> Data {
+        var body = draft.json
+        body["camera_id"] = draft.id.map { .number(Double($0)) } ?? .null
+        return try await send("cameras/test", method: "POST", json: body)
+    }
 
     public func slicerOptions(machineId: Int) async throws -> SlicerOptions {
         try await get("slicer/options", query: [.init(name: "machine_id", value: String(machineId))])

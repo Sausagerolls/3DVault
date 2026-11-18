@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
+import { api, ApiError, type CameraConfig, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
 import { useUser } from "../App";
 import { CategorySelect, Icon, TagInput, buildTree, flattenTree, useCategories, useTags, useToast } from "../components/ui";
 
@@ -535,9 +535,174 @@ function Machines() {
             </button>
             <button onClick={() => setForm(null)}>Cancel</button>
           </div>
+          {form.id ? <MachineCameras machineId={form.id} /> : <p className="faint" style={{ margin: 0, fontSize: 12 }}>Save the printer to add network cameras to it.</p>}
         </div>
       )}
     </section>
+  );
+}
+
+/* ---------------------------------------------------------------- network cameras */
+
+type CameraForm = { id?: number; name: string; url: string; username: string; password: string; has_password: boolean; fps: number; height: number; enabled: boolean };
+const EMPTY_CAMERA: CameraForm = { name: "", url: "", username: "", password: "", has_password: false, fps: 5, height: 720, enabled: true };
+const CAMERA_FPS = [1, 2, 5, 10, 15, 20, 25, 30];
+const CAMERA_HEIGHTS: [number, string][] = [[0, "As the camera sends it"], [360, "360p"], [480, "480p"], [720, "720p"], [1080, "1080p"], [1440, "1440p"]];
+
+/** IP cameras watching a printer, shown next to the printer's own camera. */
+function MachineCameras({ machineId }: { machineId: number }) {
+  const key = ["machine-cameras", machineId];
+  const cameras = useQuery({ queryKey: key, queryFn: () => api<CameraConfig[]>(`/machines/${machineId}/cameras`) });
+  const qc = useQueryClient();
+  const run = useRun();
+  const [form, setForm] = useState<CameraForm | null>(null);
+  const [preview, setPreview] = useState<{ url?: string; error?: string; loading?: boolean } | null>(null);
+  useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url); }, [preview?.url]);
+  const changed = () => {
+    qc.invalidateQueries({ queryKey: key });
+    qc.invalidateQueries({ queryKey: ["machines"] });
+  };
+  // An empty password on a saved camera keeps the stored one.
+  const body = (f: CameraForm) => ({ ...f, password: f.id && !f.password ? null : f.password });
+  const edit = (f: CameraForm | null) => {
+    setForm(f);
+    setPreview(null);
+  };
+  const save = async () => {
+    if (!form) return;
+    const ok = await run(() => api(form.id ? `/cameras/${form.id}` : `/machines/${machineId}/cameras`, { method: form.id ? "PATCH" : "POST", json: body(form) }), "Camera saved");
+    if (ok) {
+      edit(null);
+      changed();
+    }
+  };
+  const test = async () => {
+    if (!form) return;
+    setPreview({ loading: true });
+    try {
+      const res = await fetch("/api/v1/cameras/test", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...body(form), camera_id: form.id ?? null }),
+      });
+      if (!res.ok) {
+        const detail = await res.json().then((b) => b.detail, () => res.statusText);
+        throw new ApiError(res.status, typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      setPreview({ url: URL.createObjectURL(await res.blob()) });
+    } catch (e) {
+      setPreview({ error: (e as Error).message });
+    }
+  };
+
+  return (
+    <div className="col" style={{ gap: 8, marginTop: 8 }}>
+      <div className="row">
+        <h3 style={{ margin: 0 }}>Network cameras</h3>
+        <span className="spacer" />
+        {!form && (
+          <button className="small" onClick={() => edit({ ...EMPTY_CAMERA })}>
+            Add camera
+          </button>
+        )}
+      </div>
+      <p className="dim" style={{ margin: 0, fontSize: 13 }}>
+        IP cameras on your network, shown alongside the printer's own camera. You can switch between them on the printer's card.
+      </p>
+      {!!cameras.data?.length && (
+        <table className="list">
+          <tbody>
+            {cameras.data.map((c) => (
+              <tr key={c.id}>
+                <td>{c.name}</td>
+                <td className="dim">
+                  {c.enabled ? `${c.fps} fps · ${c.height ? `${c.height}p` : "full size"}` : "off"}
+                </td>
+                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  <button className="small" onClick={() => edit({ ...c, password: "" })}>
+                    Edit
+                  </button>{" "}
+                  <button
+                    className="small danger"
+                    onClick={() => window.confirm(`Remove the camera ${c.name}?`) && run(() => api(`/cameras/${c.id}`, { method: "DELETE" })).then(changed)}
+                  >
+                    Remove
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {form && (
+        <div className="col" style={{ gap: 8 }}>
+          <label>
+            Name
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Side view" />
+          </label>
+          <label>
+            Address
+            <input value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="rtsp://192.168.1.50:554/stream1" autoComplete="off" spellCheck={false} />
+            <span className="faint" style={{ fontSize: 12 }}>
+              An RTSP stream (rtsp://), an MJPEG stream or a JPEG snapshot address (http://). The camera's manual or app lists them.
+            </span>
+          </label>
+          <label>
+            User name
+            <input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} autoComplete="off" />
+          </label>
+          <label>
+            Password
+            <input type="password" autoComplete="new-password" value={form.password} placeholder={form.has_password ? "Unchanged" : ""} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          </label>
+          <div className="row" style={{ gap: 8 }}>
+            <label className="grow">
+              Frame rate
+              <select value={form.fps} onChange={(e) => setForm({ ...form, fps: Number(e.target.value) })}>
+                {CAMERA_FPS.map((n) => (
+                  <option key={n} value={n}>
+                    {n} fps
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grow">
+              Resolution
+              <select value={form.height} onChange={(e) => setForm({ ...form, height: Number(e.target.value) })}>
+                {CAMERA_HEIGHTS.map(([h, label]) => (
+                  <option key={h} value={h}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <span className="faint" style={{ fontSize: 12 }}>
+            The server scales the picture down and sends no more than this many frames a second. It can't go above what the camera sends. Lower settings use less data and server power.
+          </span>
+          <label className="row" style={{ gap: 6 }}>
+            <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> Show this camera
+          </label>
+          {preview && (
+            <div>
+              {preview.loading && <span className="dim">Connecting to the camera…</span>}
+              {preview.error && <span style={{ color: "var(--danger, #d33)" }}>{preview.error}</span>}
+              {preview.url && <img src={preview.url} alt="Test picture from the camera" style={{ maxWidth: "100%", maxHeight: 240, borderRadius: 8, display: "block" }} />}
+            </div>
+          )}
+          <div className="row" style={{ gap: 8 }}>
+            <button className="primary" disabled={!form.name.trim() || !form.url.trim()} onClick={save}>
+              Save camera
+            </button>
+            <button disabled={!form.url.trim() || preview?.loading} onClick={test}>
+              Test
+            </button>
+            <button onClick={() => edit(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

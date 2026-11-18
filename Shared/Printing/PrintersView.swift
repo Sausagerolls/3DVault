@@ -160,20 +160,8 @@ private struct PrinterCard: View {
                 }
             }
 
-            if machine.hasCamera && s.state != "offline" {
-                CameraView(machineId: machine.id)
-                    .overlay(alignment: .topTrailing) {
-                        Button { openCamera() } label: {
-                            Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(.ultraThinMaterial, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(8)
-                        .help("Show the camera full screen")
-                    }
+            if !machine.cameraFeeds.isEmpty {
+                PrinterCameras(machine: machine) { openCamera() }
             }
 
             if let job = machine.activeJob {
@@ -499,30 +487,55 @@ struct StateBadge: View {
     }
 }
 
-/// Camera snapshot refreshed every few seconds while on screen.
-private struct CameraView: View {
-    @Environment(AppState.self) private var state
-    let machineId: Int
+/// The printer's cameras on its card, with a switch between them when there's more than one.
+private struct PrinterCameras: View {
+    let machine: Machine
+    let openFullScreen: () -> Void
+    @AppStorage private var selection: String
     @State private var image: PlatformImage?
+    @State private var failed = false
+
+    init(machine: Machine, openFullScreen: @escaping () -> Void) {
+        self.machine = machine
+        self.openFullScreen = openFullScreen
+        _selection = AppStorage(wrappedValue: "", cameraFeedKey(machine.id))
+    }
 
     var body: some View {
+        let feeds = machine.cameraFeeds
+        let feed = feeds.first { $0.id == selection } ?? feeds.first
         Group {
             if let image {
                 Image(platformImage: image).resizable().aspectRatio(contentMode: .fit)
             } else {
                 Color.black.opacity(0.08).aspectRatio(16 / 9, contentMode: .fit)
-                    .overlay { ProgressView() }
+                    .overlay {
+                        if failed {
+                            Label("No picture from \(feed?.name ?? "the camera")", systemImage: "video.slash")
+                                .font(.callout).foregroundStyle(.secondary)
+                        } else {
+                            ProgressView()
+                        }
+                    }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .task {
-            while !Task.isCancelled {
-                if let client = state.client, let data = try? await client.data(from: client.cameraURL(machine: machineId)),
-                   let img = PlatformImage(data: data) {
-                    image = img
-                }
-                try? await Task.sleep(for: .seconds(3))
+        .cameraPictures(feed, fullScreen: false, image: $image, failed: $failed)
+        .overlay(alignment: .topLeading) {
+            CameraFeedPicker(feeds: feeds, selection: Binding(get: { feed?.id ?? "" }, set: { selection = $0 }))
+                .padding(8)
+        }
+        .overlay(alignment: .topTrailing) {
+            Button(action: openFullScreen) {
+                Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: Capsule())
             }
+            .buttonStyle(.plain)
+            .padding(8)
+            .help("Show the camera full screen")
         }
     }
 }

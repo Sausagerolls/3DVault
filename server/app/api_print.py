@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from .api_cameras import machine_cameras
 from .auth import current_user, require_admin
 from .db import get_db
 from .drivers import DRIVERS, DriverError, Status
@@ -63,6 +64,7 @@ def _machine_out(db: Session, m: Machine) -> dict:
         "installed_filament": m.installed_filament,
         "installed_colour": m.installed_colour,
         "has_camera": bool(driver and driver.has_camera),
+        "cameras": machine_cameras(db, m.id),
         "formats": sorted(driver.formats) if driver else [],
         "status": (s or Status(state="offline", message="Disabled")).as_dict(),
         "active_job": _job_out(active) if active else None,

@@ -10,7 +10,18 @@ struct CameraFullScreenView: View {
     let machineId: Int
     let close: () -> Void
     @State private var image: PlatformImage?
+    @State private var failed = false
     @State private var machine: Machine?
+    @AppStorage private var selection: String
+
+    init(machineId: Int, close: @escaping () -> Void) {
+        self.machineId = machineId
+        self.close = close
+        _selection = AppStorage(wrappedValue: "", cameraFeedKey(machineId))
+    }
+
+    private var feeds: [CameraFeed] { machine?.cameraFeeds ?? [] }
+    private var feed: CameraFeed? { feeds.first { $0.id == selection } ?? feeds.first }
 
     private var s: PrinterStatus? { machine?.status }
 
@@ -19,9 +30,16 @@ struct CameraFullScreenView: View {
             Color.black.ignoresSafeArea()
             if let image {
                 Image(platformImage: image).resizable().aspectRatio(contentMode: .fit).ignoresSafeArea()
+            } else if failed {
+                Label("No picture from \(feed?.name ?? "the camera")", systemImage: "video.slash")
+                    .foregroundStyle(.secondary)
             } else {
                 ProgressView().tint(.white)
             }
+        }
+        .overlay(alignment: .topLeading) {
+            CameraFeedPicker(feeds: feeds, selection: Binding(get: { feed?.id ?? "" }, set: { selection = $0 }), large: true)
+                .padding(20)
         }
         .overlay(alignment: .topTrailing) {
             Button(action: close) {
@@ -44,16 +62,7 @@ struct CameraFullScreenView: View {
             }
         }
         .environment(\.colorScheme, .dark)
-        .task {
-            // Each picture is asked for once the last has arrived, so this can't outrun the printer.
-            while !Task.isCancelled {
-                if let client = state.client, let data = try? await client.data(from: client.cameraURL(machine: machineId)),
-                   let picture = PlatformImage(data: data) {
-                    image = picture
-                }
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-        }
+        .cameraPictures(feed, fullScreen: true, image: $image, failed: $failed)
         .task {
             while !Task.isCancelled {
                 if let m = try? await state.client?.machine(machineId) { machine = m }

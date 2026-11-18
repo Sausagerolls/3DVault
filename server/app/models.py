@@ -277,6 +277,26 @@ class Machine(Base):
     printer: Mapped[Printer | None] = relationship()
 
 
+class Camera(Base):
+    """A network camera watching a printer, shown alongside the printer's own camera."""
+
+    __tablename__ = "cameras"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    machine_id: Mapped[int] = mapped_column(ForeignKey("machines.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    # A JPEG snapshot or MJPEG stream (http, https) or an RTSP stream (rtsp, rtsps).
+    url: Mapped[str] = mapped_column(Text)
+    username: Mapped[str] = mapped_column(String(128), default="")
+    # Encrypted like printer access codes (see secretbox.py).
+    password: Mapped[str] = mapped_column(Text, default="")
+    # Frames a second the server sends on, and the height it scales pictures down to (0 keeps them).
+    fps: Mapped[int] = mapped_column(Integer, default=5)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class PrintJob(Base):
     __tablename__ = "print_jobs"
     id: Mapped[int] = mapped_column(primary_key=True)

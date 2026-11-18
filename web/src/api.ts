@@ -117,11 +117,16 @@ export type Machine = {
   installed_filament: string;
   installed_colour: string;
   has_camera: boolean;
+  /** Network cameras added to the printer. Older servers leave it out. */
+  cameras?: MachineCamera[];
   formats: string[];
   status: PrinterStatus;
   active_job: PrintJob | null;
   queued: number;
 };
+export type MachineCamera = { id: number; name: string; fps: number; height: number };
+/** A network camera's settings, as admins edit them. */
+export type CameraConfig = MachineCamera & { machine_id: number; url: string; username: string; has_password: boolean; enabled: boolean };
 export type SlicedPlate = { index: number; time_s: number | null; weight_g: number | null; filaments: { id: number; type: string; color: string; used_g: number }[] };
 export type PrintInfo = {
   file_id: number;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
@@ -94,6 +94,8 @@ function PrinterCard({ m }: { m: Machine }) {
   const qc = useQueryClient();
   const [showQueue, setShowQueue] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
+  const feeds = cameraFeeds(m);
+  const [feed, setFeed] = useFeed(m.id, feeds);
   const [sending, setSending] = useState<number | null>(null);
   const [dropping, setDropping] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -153,13 +155,14 @@ function PrinterCard({ m }: { m: Machine }) {
           Nozzle {temp(s.nozzle)} · Bed {temp(s.bed)}
         </span>
       </div>
-      {m.has_camera && s.state !== "offline" && (
+      {feed && (
         <div style={{ position: "relative" }}>
-          <Camera id={m.id} />
+          <LiveImage feed={feed} interval={feed.printer ? 3000 : feed.interval} style={{ width: "100%", maxHeight: 360, objectFit: "contain", borderRadius: 8, background: "#000", display: "block" }} />
+          <FeedPicker feeds={feeds} current={feed} onChange={setFeed} />
           <button className="small camera-expand" onClick={() => setFullScreen(true)} title="Show the camera full screen">Full screen</button>
         </div>
       )}
-      {fullScreen && <CameraFullScreen m={m} temp={temp} onClose={() => setFullScreen(false)} />}
+      {fullScreen && feed && <CameraFullScreen m={m} feeds={feeds} feed={feed} setFeed={setFeed} temp={temp} onClose={() => setFullScreen(false)} />}
       {job ? (
         <div className="col" style={{ gap: 6 }}>
           <div className="row">
@@ -253,9 +256,15 @@ function PrinterAlerts({ alerts }: { alerts?: PrinterAlert[] }) {
 }
 
 /** The camera filling the screen, with the printer's progress in a box along the bottom. */
-function CameraFullScreen({ m, temp, onClose }: { m: Machine; temp: (t?: { temp: number | null; target: number | null }) => string; onClose: () => void }) {
+function CameraFullScreen({ m, feeds, feed, setFeed, temp, onClose }: {
+  m: Machine;
+  feeds: Feed[];
+  feed: Feed;
+  setFeed: (key: string) => void;
+  temp: (t?: { temp: number | null; target: number | null }) => string;
+  onClose: () => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
-  const [src, setSrc] = useState(`${BASE}/machines/${m.id}/camera?t=0`);
   const s = m.status;
   const job = m.active_job;
   const progress = s.progress ?? job?.progress ?? 0;
@@ -279,13 +288,8 @@ function CameraFullScreen({ m, temp, onClose }: { m: Machine; temp: (t?: { temp:
   }, []);
   return (
     <div ref={box} className="camera-full">
-      {/* Asks for the next picture once this one has arrived, so it can't outrun the printer. */}
-      <img
-        src={src}
-        alt="Printer camera"
-        onLoad={() => setTimeout(() => setSrc(`${BASE}/machines/${m.id}/camera?t=${Date.now()}`), 500)}
-        onError={() => setTimeout(() => setSrc(`${BASE}/machines/${m.id}/camera?t=${Date.now()}`), 3000)}
-      />
+      <LiveImage feed={feed} interval={feed.printer ? 500 : feed.interval} />
+      <FeedPicker feeds={feeds} current={feed} onChange={setFeed} large />
       <button className="camera-close" onClick={onClose} aria-label="Close camera">×</button>
       <div className="camera-info">
         <div className="row" style={{ gap: 10 }}>
@@ -320,13 +324,67 @@ function CameraFullScreen({ m, temp, onClose }: { m: Machine; temp: (t?: { temp:
   );
 }
 
-function Camera({ id }: { id: number }) {
-  const [tick, setTick] = useState(0);
+/** A camera to watch: the printer's own, or a network camera added to it. */
+type Feed = { key: string; name: string; src: (t: number) => string; interval: number; printer: boolean };
+
+function cameraFeeds(m: Machine): Feed[] {
+  const feeds: Feed[] = [];
+  if (m.has_camera && m.enabled && m.status.state !== "offline") {
+    feeds.push({ key: "printer", name: "Printer", src: (t) => `${BASE}/machines/${m.id}/camera?t=${t}`, interval: 500, printer: true });
+  }
+  for (const c of m.cameras ?? []) {
+    feeds.push({ key: `camera-${c.id}`, name: c.name, src: (t) => `${BASE}/cameras/${c.id}/frame?t=${t}`, interval: 1000 / c.fps, printer: false });
+  }
+  return feeds;
+}
+
+/** The camera chosen for a printer, remembered on this device. */
+function useFeed(machineId: number, feeds: Feed[]): [Feed | undefined, (key: string) => void] {
+  const storageKey = `camera-feed-${machineId}`;
+  const [key, setKey] = useState(() => localStorage.getItem(storageKey) ?? "");
+  const choose = (k: string) => {
+    setKey(k);
+    localStorage.setItem(storageKey, k);
+  };
+  return [feeds.find((f) => f.key === key) ?? feeds[0], choose];
+}
+
+function FeedPicker({ feeds, current, onChange, large }: { feeds: Feed[]; current: Feed; onChange: (key: string) => void; large?: boolean }) {
+  if (feeds.length < 2) return null;
+  return (
+    <div className={`camera-feeds${large ? " large" : ""}`} role="tablist" aria-label="Camera">
+      {feeds.map((f) => (
+        <button key={f.key} role="tab" aria-selected={f.key === current.key} className={f.key === current.key ? "active" : ""} onClick={() => onChange(f.key)}>
+          {f.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Asks for the next picture once this one has arrived, so it can't outrun the camera. */
+function LiveImage({ feed, interval, style }: { feed: Feed; interval: number; style?: CSSProperties }) {
+  const [t, setT] = useState(() => Date.now());
+  const timer = useRef<number>();
+  const next = (delay: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setT(Date.now()), delay);
+  };
   useEffect(() => {
-    const t = setInterval(() => setTick((n) => n + 1), 3000);
-    return () => clearInterval(t);
-  }, []);
-  return <img src={`${BASE}/machines/${id}/camera?t=${tick}`} alt="Printer camera" style={{ width: "100%", maxHeight: 360, objectFit: "contain", borderRadius: 8, background: "#000" }} />;
+    // A new camera starts straight away rather than after the last one's wait.
+    window.clearTimeout(timer.current);
+    setT(Date.now());
+  }, [feed.key]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return (
+    <img
+      src={feed.src(t)}
+      alt={`${feed.name} camera`}
+      style={style}
+      onLoad={() => next(Math.max(0, interval - (Date.now() - t)))}
+      onError={() => next(3000)}
+    />
+  );
 }
 
 export function JobList({ machineId, modelId }: { machineId?: number; modelId?: number }) {
