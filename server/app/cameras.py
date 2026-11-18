@@ -13,6 +13,9 @@ Sources:
 
 import io
 import logging
+import random
+import socket
+import struct
 import threading
 import time
 from dataclasses import dataclass
@@ -58,6 +61,115 @@ def check_url(url: str) -> str:
     if parts.scheme.lower() not in SCHEMES or not parts.hostname:
         raise CameraError("Enter the camera's address, starting with http://, https://, rtsp:// or rtsps://")
     return url
+
+
+def resolve_local(host: str, timeout: float = 2.0) -> str | None:
+    """Look up a .local name with one multicast DNS query.
+
+    The container has no mDNS resolver, so names like picam.local that work everywhere else on
+    the network don't resolve in it. Responders answer a query from an ordinary port straight
+    back to that port, so this needs no daemon and no special port.
+    """
+    qid = random.randint(0, 0xFFFF)
+    name = b"".join(bytes([len(part)]) + part for part in host.rstrip(".").encode("idna").split(b".")) + b"\0"
+    query = struct.pack(">HHHHHH", qid, 0, 1, 0, 0, 0) + name + struct.pack(">HH", 1, 1)  # A, IN
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.settimeout(timeout)
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+        s.sendto(query, ("224.0.0.251", 5353))
+        # Multicast can leave by a VPN or Docker interface, so ask on every network as well.
+        for addr in _ipv4_addresses():
+            try:
+                s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(addr))
+                s.sendto(query, ("224.0.0.251", 5353))
+            except OSError:
+                pass
+        try:
+            while True:
+                data, _ = s.recvfrom(4096)
+                ip = _answer(data, qid)
+                if ip:
+                    return ip
+        except (TimeoutError, OSError):
+            return None
+
+
+def _ipv4_addresses() -> list[str]:
+    """This machine's IPv4 addresses, other than loopback. Reads them from Linux, where the
+    server runs; elsewhere only the default route's address is found."""
+    found: list[str] = []
+    try:
+        import fcntl
+
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            for _, name in socket.if_nameindex():
+                try:
+                    req = struct.pack("256s", name.encode()[:15])
+                    found.append(socket.inet_ntoa(fcntl.ioctl(s.fileno(), 0x8915, req)[20:24]))  # SIOCGIFADDR
+                except OSError:
+                    continue
+    except (ImportError, OSError):
+        pass
+    if not found:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("192.0.2.1", 9))  # sends nothing; picks the default route's address
+                found.append(s.getsockname()[0])
+        except OSError:
+            pass
+    return [a for a in dict.fromkeys(found) if not a.startswith("127.")]
+
+
+def _skip_name(data: bytes, i: int) -> int:
+    while i < len(data):
+        n = data[i]
+        if n == 0:
+            return i + 1
+        if n >= 0xC0:  # compressed pointer
+            return i + 2
+        i += n + 1
+    raise ValueError("bad name")
+
+
+def _answer(data: bytes, qid: int) -> str | None:
+    """The first IPv4 address in an mDNS response, or None."""
+    try:
+        rid, _flags, qd, an, _ns, _ar = struct.unpack(">HHHHHH", data[:12])
+        if rid not in (qid, 0):
+            return None
+        i = 12
+        for _ in range(qd):
+            i = _skip_name(data, i) + 4
+        for _ in range(an):
+            i = _skip_name(data, i)
+            rtype, _cls, _ttl, length = struct.unpack(">HHIH", data[i : i + 10])
+            i += 10
+            if rtype == 1 and length == 4:
+                return socket.inet_ntoa(data[i : i + 4])
+            i += length
+    except (struct.error, ValueError, IndexError):
+        return None
+    return None
+
+
+def _resolved(url: str) -> str:
+    """The address with a .local host name swapped for its IP, if the system can't resolve it."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if not host.lower().endswith(".local"):
+        return url
+    try:
+        socket.getaddrinfo(host, None)
+        return url
+    except socket.gaierror:
+        pass
+    ip = resolve_local(host)
+    if ip is None:
+        raise CameraError(f"Couldn't find {host} on the network. Check the camera is on, or use its IP address.")
+    netloc = parts.netloc.rsplit("@", 1)
+    hostport = ip + (f":{parts.port}" if parts.port else "")
+    netloc = f"{netloc[0]}@{hostport}" if len(netloc) == 2 else hostport
+    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
 
 
 def _with_credentials(url: str, username: str, password: str) -> str:
@@ -212,7 +324,7 @@ class Feed(threading.Thread):
                     self._halt.wait(wait)
                     continue
                 self._due()
-                with client.stream("GET", src.url, auth=auth) as r:
+                with client.stream("GET", _resolved(src.url), auth=auth) as r:
                     if r.status_code == 401 and src.username and r.headers.get("www-authenticate", "").lower().startswith("digest") and isinstance(auth, httpx.BasicAuth):
                         auth = httpx.DigestAuth(src.username, src.password)
                         self._next = 0.0
@@ -242,7 +354,7 @@ class Feed(threading.Thread):
         import av  # only needed for RTSP, and slow to import
 
         src = self.src
-        url = _with_credentials(src.url, src.username, src.password)
+        url = _with_credentials(_resolved(src.url), src.username, src.password)
         try:
             box = av.open(url, options={"rtsp_transport": "tcp"}, timeout=(10, 15))
         except av.error.HTTPUnauthorizedError as e:
