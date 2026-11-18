@@ -23,7 +23,7 @@ from .db import get_db
 from .drivers import DRIVERS
 from .formats import is_slicer_project
 from .importer import commit_batch, new_batch, stage_file
-from .models import File, Model, User
+from .models import Category, File, Model, Setting, User
 from .services import add_file, refresh_model
 
 router = APIRouter(prefix="/print-host/{machine_id}/api", tags=["print host"])
@@ -75,6 +75,29 @@ def _is_sliced_project(path: Path) -> bool:
         return False
 
 
+PRINTED_CATEGORY = "Printed"
+PRINTED_SETTING = "printed_category_id"
+
+
+def printed_category(db: Session) -> int:
+    """The category prints sent from a slicer or the apps are filed in. Kept by id, so it can be
+    renamed or moved; made again at the top level if it's deleted."""
+    s = db.get(Setting, PRINTED_SETTING)
+    if s and s.value.isdigit() and db.get(Category, int(s.value)):
+        return int(s.value)
+    cat = db.query(Category).filter(Category.parent_id.is_(None), Category.name == PRINTED_CATEGORY).first()
+    if cat is None:
+        cat = Category(name=PRINTED_CATEGORY)
+        db.add(cat)
+        db.flush()
+    if s is None:
+        s = Setting(key=PRINTED_SETTING)
+        db.add(s)
+    s.value = str(cat.id)
+    db.flush()
+    return cat.id
+
+
 def _store(db: Session, tmp: Path, filename: str, stem: str, user: User) -> File:
     """Add to this person's model of the same name, so re-slicing doesn't fill the library."""
     model = (
@@ -92,7 +115,9 @@ def _store(db: Session, tmp: Path, filename: str, stem: str, user: User) -> File
     entries = stage_file(db, batch, tmp, filename)
     if not entries:
         raise HTTPException(415, "3DVault can't store this file")
-    model = commit_batch(db, batch, [{"name": stem, "file_ids": [e["id"] for e in entries]}], user)[0]
+    # Filed as printed rather than left for sorting, since it came straight from a slicer.
+    group = {"name": stem, "file_ids": [e["id"] for e in entries], "category_id": printed_category(db)}
+    model = commit_batch(db, batch, [group], user)[0]
     return model.files[0]
 
 
