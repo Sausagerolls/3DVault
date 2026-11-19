@@ -103,7 +103,9 @@ def parse_status(p: dict) -> Status:
         # Stopping a print on the printer or in Bambu's apps ends it as "failed" with one of these.
         s.state, s.message = "idle", "Cancelled on the printer"
         err = 0
-    if err and s.state in ("failed", "paused"):
+    # Some waits for the user, such as a filament problem, keep reporting RUNNING with an error set,
+    # so show it whenever a print is under way, not only once it's paused or failed.
+    if err and s.state in ("failed", "paused", "printing", "preparing"):
         e = printer_errors.print_error(err)
         s.alerts.append(e)
         s.message = f"{e['text']} (error {e['code']})" if e["text"] else f"Printer error {e['code']}. Check the printer screen."

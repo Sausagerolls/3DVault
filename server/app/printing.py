@@ -115,8 +115,16 @@ class PrintManager:
         except Exception as e:
             s = Status(state="offline", message=str(e) or e.__class__.__name__)
         with self._lock:
-            if mid in self._drivers and self._drivers[mid][0] is driver:
-                self._status[mid] = s
+            if mid not in self._drivers or self._drivers[mid][0] is not driver:
+                return
+            before = self._status.get(mid)
+            self._status[mid] = s
+        # Kept in the log, so what a printer reported can be looked at after the fact.
+        new = [a for a in s.alerts if a["code"] not in {b["code"] for b in (before.alerts if before else [])}]
+        for a in new:
+            log.warning("printer %s (%s) reports %s %s: %s", mid, s.state, a["severity"], a["code"], a["text"] or "no description")
+        if before and before.message != s.message and s.message:
+            log.info("printer %s (%s): %s", mid, s.state, s.message)
 
     # ---------------------------------------------------------------- loop
 
@@ -150,7 +158,7 @@ class PrintManager:
                 was = active.state
                 active.state = "paused" if s.state == "paused" else "printing"
                 if active.state == "paused" and was != "paused":
-                    notify.job_event(active, "paused")
+                    notify.job_event(active, "paused", _reason(s))
                 active.progress = s.progress
                 active.layer, active.total_layers, active.remaining_s = s.layer, s.total_layers, s.remaining_s
             elif active.id in self._seen and s.state in ("finished", "failed", "idle"):
@@ -270,6 +278,15 @@ class PrintManager:
                 job.state = "printing"
                 notify.job_event(job, "started")
         self.wake()
+
+
+def _reason(s: Status) -> str:
+    """What the printer says is wrong: its most serious alert, or its message."""
+    for severity in ("error", "warning"):
+        for a in s.alerts:
+            if a.get("severity") == severity:
+                return a["text"] or f"Printer code {a['code']}."
+    return s.message
 
 
 def _display_name(file_name: str) -> str:

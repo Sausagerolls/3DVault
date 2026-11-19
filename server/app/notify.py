@@ -96,8 +96,9 @@ def send(title: str, message: str, priority: str = "default", raise_errors: bool
             raise
 
 
-def job_event(job: PrintJob, event: str) -> None:
-    """Called by the print manager when a job starts, pauses or ends."""
+def job_event(job: PrintJob, event: str, reason: str = "") -> None:
+    """Called by the print manager when a job starts, pauses or ends. `reason` says why a print
+    paused, in the printer's words."""
     events = _load().get("events", ["finished", "failed"])
     if event not in events:
         return
@@ -106,7 +107,7 @@ def job_event(job: PrintJob, event: str) -> None:
         "started": ("Print started", f"{job.model_name} started on {printer}.", "default"),
         "finished": ("Print finished", f"{job.model_name} is done on {printer}. Clear the bed for the next print.", "default"),
         "failed": ("Print failed", f"{job.model_name} stopped on {printer}. {job.error}".strip(), "high"),
-        "paused": ("Print paused", f"{job.model_name} is paused on {printer}.", "high"),
+        "paused": ("Print paused", f"{job.model_name} is paused on {printer}. {reason}".strip(), "high"),
     }[event]
     extra = {"event": event, "job_id": job.id, "model_id": job.model_id, "printer": printer, "progress": job.progress}
     _pool.submit(send, title, message, priority, False, extra)
