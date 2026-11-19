@@ -116,6 +116,12 @@ export type Machine = {
   slicer_printer: string;
   installed_filament: string;
   installed_colour: string;
+  /** Plate cycler settings. Older servers leave them out. */
+  plate_cycler?: boolean;
+  cycler_gcode?: string;
+  cycler_cool_minutes?: number;
+  cycler_plates?: number;
+  cycler_left?: number;
   has_camera: boolean;
   /** Network cameras added to the printer. Older servers leave it out. */
   cameras?: MachineCamera[];

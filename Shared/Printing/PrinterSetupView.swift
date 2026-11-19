@@ -252,6 +252,8 @@ struct MachineEditor: View {
     @State private var confirmRemove = false
     @State private var error: String?
     @State private var cameras: [CameraConfig] = []
+    @State private var cyclers: [PlateCyclerPreset] = []
+    @State private var customCycler = false
     @State private var editingCamera: CameraDraft?
 
     private var kind: MachineKind? { kinds.first { $0.kind == draft.kind } }
@@ -337,6 +339,47 @@ struct MachineEditor: View {
             }
 
             Section {
+                Toggle("Plate cycler", isOn: Binding(get: { draft.plateCycler }, set: { on in
+                    draft.plateCycler = on
+                    if on && draft.cyclerGcode.isEmpty { draft.cyclerGcode = cyclers.first?.gcode ?? "" }
+                }))
+                if draft.plateCycler {
+                    let preset = cyclers.first { $0.gcode.trimmingCharacters(in: .whitespacesAndNewlines) == draft.cyclerGcode.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    let custom = customCycler || (preset == nil && !draft.cyclerGcode.isEmpty)
+                    Picker("Cycler", selection: Binding(get: { custom ? "custom" : preset?.id ?? "" }, set: { id in
+                        if let p = cyclers.first(where: { $0.id == id }) {
+                            customCycler = false
+                            draft.cyclerGcode = p.gcode
+                        } else {
+                            customCycler = true
+                        }
+                    })) {
+                        ForEach(cyclers) { Text($0.label).tag($0.id) }
+                        Text("Custom G-code").tag("custom")
+                    }
+                    if custom {
+                        TextEditor(text: $draft.cyclerGcode)
+                            .font(.caption.monospaced())
+                            .frame(minHeight: 160)
+                            .autocorrectionDisabled()
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            #endif
+                    }
+                    Stepper("Spare plates: \(draft.cyclerPlates == 0 ? "not counted" : "\(draft.cyclerPlates)")", value: $draft.cyclerPlates, in: 0...100)
+                    Picker("Let the plate cool first", selection: $draft.cyclerCoolMinutes) {
+                        ForEach([0, 1, 2, 3, 5, 10, 15, 20, 30], id: \.self) { Text($0 == 0 ? "No wait" : "\($0) min").tag($0) }
+                    }
+                }
+            } header: {
+                Text("Plate Cycler")
+            } footer: {
+                Text(draft.plateCycler
+                     ? "Each print sent by 3DVault ends by swapping the plate, so the queue carries on without anyone clearing the bed. 3DVault counts the spare plates down and stops swapping when they run out; mark the cycler refilled on the printer's card. Prints started on the printer or straight from a slicer don't swap."
+                     : "Swap the plate automatically at the end of each print.")
+            }
+
+            Section {
                 if draft.id == nil {
                     Text("Save the printer to add network cameras to it.").foregroundStyle(.secondary)
                 } else {
@@ -386,6 +429,7 @@ struct MachineEditor: View {
         }
         .onAppear { colour = Color(hex: draft.installedColour) ?? .gray }
         .task { await loadCameras() }
+        .task { cyclers = (try? await state.client?.plateCyclers()) ?? [] }
         .navigationDestination(item: $editingCamera) { camera in
             if let machineId = draft.id {
                 CameraEditor(draft: camera, machineId: machineId) { await loadCameras() }

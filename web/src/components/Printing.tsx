@@ -197,6 +197,18 @@ function PrinterCard({ m }: { m: Machine }) {
         s.message && !s.alerts?.length && <p className="dim" style={{ margin: 0, color: s.state === "failed" ? "var(--danger)" : undefined }}>{s.message}</p>
       )}
       <PrinterAlerts alerts={s.alerts} />
+      {m.plate_cycler && !!m.cycler_plates && (
+        <div className="row" style={{ gap: 8 }}>
+          <span className="grow dim" style={{ color: m.cycler_left ? undefined : "#d9822b" }}>
+            Plate cycler: {m.cycler_left ? `${m.cycler_left} of ${m.cycler_plates} spare plates left` : "out of spare plates. Prints end without a swap until it's refilled."}
+          </span>
+          {m.cycler_left !== m.cycler_plates && (
+            <button className="small" disabled={busy} onClick={() => act("cycler-refilled")} title="The cycler has a full stack of spare plates again">
+              Refilled
+            </button>
+          )}
+        </div>
+      )}
       {m.needs_clear && (
         <div className="row" style={{ gap: 8 }}>
           <span className="grow" style={{ color: "#d9822b" }}>Clear the bed before the next print starts.</span>

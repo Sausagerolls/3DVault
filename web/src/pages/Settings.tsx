@@ -277,6 +277,10 @@ type MachineForm = {
   installed_filament: string;
   installed_colour: string;
   has_secret?: boolean;
+  plate_cycler?: boolean;
+  cycler_gcode?: string;
+  cycler_cool_minutes?: number;
+  cycler_plates?: number;
 };
 
 const EMPTY_MACHINE: MachineForm = { name: "", kind: "", host: "", serial: "", secret: "", printer_id: null, enabled: true, slicer_printer: "", installed_filament: "", installed_colour: "" };
@@ -526,6 +530,7 @@ function Machines() {
               ))}
             </select>
           </label>
+          <PlateCyclerSettings form={form} onChange={(patch) => setForm({ ...form, ...patch })} />
           <label className="row" style={{ gap: 6 }}>
             <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> Enabled
           </label>
@@ -539,6 +544,84 @@ function Machines() {
         </div>
       )}
     </section>
+  );
+}
+
+/* ---------------------------------------------------------------- plate cycler */
+
+type PlateCycler = { id: string; label: string; gcode: string };
+
+/** Swap the plate at the end of each print, so the queue carries on without anyone clearing the bed. */
+function PlateCyclerSettings({ form, onChange }: { form: MachineForm; onChange: (patch: Partial<MachineForm>) => void }) {
+  const presets = useQuery({ queryKey: ["plate-cyclers"], queryFn: () => api<PlateCycler[]>("/plate-cyclers") });
+  const gcode = form.cycler_gcode ?? "";
+  const preset = presets.data?.find((p) => p.gcode.trim() === gcode.trim());
+  const [custom, setCustom] = useState(false);
+  const showGcode = custom || (!!gcode && !preset);
+  return (
+    <div className="col" style={{ gap: 8 }}>
+      <label className="row" style={{ gap: 6 }}>
+        <input
+          type="checkbox"
+          checked={!!form.plate_cycler}
+          onChange={(e) => onChange({ plate_cycler: e.target.checked, cycler_gcode: gcode || presets.data?.[0]?.gcode || "" })}
+        />{" "}
+        Plate cycler
+      </label>
+      {form.plate_cycler && (
+        <>
+          <p className="dim" style={{ margin: 0, fontSize: 13 }}>
+            Each print sent by 3DVault ends by swapping the plate, so the queue carries on without anyone clearing the bed. Prints started on the printer or from a slicer
+            directly don't swap.
+          </p>
+          <label>
+            Cycler
+            <select
+              value={showGcode ? "custom" : preset?.id ?? ""}
+              onChange={(e) => {
+                const p = presets.data?.find((x) => x.id === e.target.value);
+                setCustom(!p);
+                if (p) onChange({ cycler_gcode: p.gcode });
+              }}
+            >
+              {presets.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+              <option value="custom">Custom G-code</option>
+            </select>
+          </label>
+          {showGcode && (
+            <label>
+              Swap G-code
+              <textarea rows={10} spellCheck={false} style={{ fontFamily: "ui-monospace, monospace", fontSize: 12 }} value={gcode} onChange={(e) => onChange({ cycler_gcode: e.target.value })} />
+              <span className="faint" style={{ fontSize: 12 }}>Added to the end of each print, after the printer's own end G-code.</span>
+            </label>
+          )}
+          <div className="row" style={{ gap: 8 }}>
+            <label className="grow">
+              Spare plates in the cycler
+              <input type="number" min={0} max={100} value={form.cycler_plates ?? 0} onChange={(e) => onChange({ cycler_plates: Math.max(0, Number(e.target.value) || 0) })} />
+            </label>
+            <label className="grow">
+              Let the plate cool first
+              <select value={form.cycler_cool_minutes ?? 0} onChange={(e) => onChange({ cycler_cool_minutes: Number(e.target.value) })}>
+                {[0, 1, 2, 3, 5, 10, 15, 20, 30].map((n) => (
+                  <option key={n} value={n}>
+                    {n ? `${n} min` : "No wait"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <span className="faint" style={{ fontSize: 12 }}>
+            3DVault counts the spare plates down and stops swapping when they run out, so the last print stays on the bed. Mark the cycler refilled on the printer's card. Set 0
+            to swap after every print without counting.
+          </span>
+        </>
+      )}
+    </div>
   );
 }
 

@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import notify
+from . import notify, platecycler
 from .db import session_scope
 from .drivers import DRIVERS, Driver, DriverError, MachineConfig, PrintRequest, Status
 from .library import file_path
@@ -229,7 +229,12 @@ class PrintManager:
             job.remaining_s = 0
         self._seen.discard(job.id)
         machine = db.get(Machine, job.machine_id)
-        if machine and outcome in ("finished", "failed", "cancelled") and job.started_at:
+        swapped = outcome == "finished" and bool((job.options or {}).get("plate_swap"))
+        if machine and swapped:
+            # The plate cycler put a fresh plate on the bed, so the queue carries on.
+            if machine.cycler_plates:
+                machine.cycler_left = max(0, machine.cycler_left - 1)
+        elif machine and outcome in ("finished", "failed", "cancelled") and job.started_at:
             machine.needs_clear = True
         # A finished or failed print sets the sender's print status on the model.
         if outcome in ("finished", "failed") and job.user_id and job.model_id:
@@ -244,6 +249,7 @@ class PrintManager:
 
     def _send(self, machine_id: int, job_id: int) -> None:
         error = ""
+        swap_file: Path | None = None
         try:
             with session_scope() as db:
                 job = db.get(PrintJob, job_id)
@@ -251,6 +257,17 @@ class PrintManager:
                 if f is None:
                     raise DriverError("The file was deleted")
                 path = file_path(f)
+                machine = db.get(Machine, machine_id)
+                # With a plate cycler, the print ends by swapping the plate, while spares are left.
+                if machine and machine.plate_cycler and machine.cycler_gcode and platecycler.supported(path) \
+                        and (not machine.cycler_plates or machine.cycler_left > 0):
+                    try:
+                        swap_file = platecycler.with_swap(path, job.plate, machine.cycler_gcode, machine.cycler_cool_minutes)
+                    except platecycler.CyclerError as e:
+                        raise DriverError(f"Couldn't add the plate swap: {e}") from e
+                    path = swap_file
+                # Set either way, as a retried job carries the options of the first try.
+                job.options = {**(job.options or {}), "plate_swap": swap_file is not None}
                 req = PrintRequest(
                     path=path,
                     remote_name=remote_name(f.rel_path),
@@ -267,6 +284,8 @@ class PrintManager:
         finally:
             with self._lock:
                 self._sending.discard(machine_id)
+            if swap_file:
+                swap_file.unlink(missing_ok=True)
         with session_scope() as db:
             job = db.get(PrintJob, job_id)
             if job is None or job.state != "uploading":

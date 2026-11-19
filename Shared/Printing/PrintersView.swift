@@ -210,6 +210,22 @@ private struct PrinterCard: View {
 
             ForEach(s.alerts ?? []) { alert in PrinterAlertRow(alert: alert) }
 
+            if machine.plateCycler == true, let plates = machine.cyclerPlates, plates > 0 {
+                let left = machine.cyclerLeft ?? 0
+                HStack {
+                    Label(left > 0 ? "Plate cycler: \(left) of \(plates) spare plates left" : "Plate cycler is out of spare plates. Prints end without a swap until it's refilled.",
+                          systemImage: "square.stack.3d.up")
+                        .font(.callout).foregroundStyle(left > 0 ? Color.secondary : Color.orange)
+                    Spacer()
+                    if left != plates {
+                        Button("Refilled") { run { try await $0.cyclerRefilled(machine: machine.id) } }
+                            .buttonStyle(.bordered)
+                            .disabled(busy)
+                            .help("The cycler has a full stack of spare plates again")
+                    }
+                }
+            }
+
             if machine.needsClear {
                 HStack {
                     Label("Clear the bed before the next print starts.", systemImage: "exclamationmark.triangle.fill")

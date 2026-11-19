@@ -64,6 +64,12 @@ public struct Machine: Codable, Hashable, Identifiable, Sendable {
     public let printerId: Int?
     public let installedFilament: String?
     public let installedColour: String?
+    /// Plate cycler settings. Older servers leave them out.
+    public let plateCycler: Bool?
+    public let cyclerGcode: String?
+    public let cyclerCoolMinutes: Int?
+    public let cyclerPlates: Int?
+    public let cyclerLeft: Int?
     public let enabled: Bool
     public let needsClear: Bool
     public let hasCamera: Bool
@@ -135,6 +141,13 @@ public struct CameraDraft: Hashable, Identifiable, Sendable {
     }
 }
 
+/// A plate cycler 3DVault knows, and the G-code it runs to swap the plate.
+public struct PlateCyclerPreset: Codable, Hashable, Identifiable, Sendable {
+    public let id: String
+    public let label: String
+    public let gcode: String
+}
+
 /// A type of printer 3DVault can connect to, and the fields it needs to do so.
 public struct MachineKind: Codable, Hashable, Identifiable, Sendable {
     public struct Field: Codable, Hashable, Identifiable, Sendable {
@@ -184,6 +197,10 @@ public struct MachineDraft: Hashable, Identifiable, Sendable {
     public var slicerPrinter = ""
     public var installedFilament = ""
     public var installedColour = ""
+    public var plateCycler = false
+    public var cyclerGcode = ""
+    public var cyclerCoolMinutes = 0
+    public var cyclerPlates = 0
 
     public init(kind: String) {
         self.kind = kind
@@ -208,6 +225,10 @@ public struct MachineDraft: Hashable, Identifiable, Sendable {
         slicerPrinter = m.slicerPrinter ?? ""
         installedFilament = m.installedFilament ?? ""
         installedColour = m.installedColour ?? ""
+        plateCycler = m.plateCycler ?? false
+        cyclerGcode = m.cyclerGcode ?? ""
+        cyclerCoolMinutes = m.cyclerCoolMinutes ?? 0
+        cyclerPlates = m.cyclerPlates ?? 0
     }
 
     var json: [String: JSONValue] {
@@ -217,6 +238,8 @@ public struct MachineDraft: Hashable, Identifiable, Sendable {
             "printer_id": printerId.map { .number(Double($0)) } ?? .null,
             "enabled": .bool(enabled), "slicer_printer": .string(slicerPrinter),
             "installed_filament": .string(installedFilament), "installed_colour": .string(installedColour),
+            "plate_cycler": .bool(plateCycler), "cycler_gcode": .string(cyclerGcode),
+            "cycler_cool_minutes": .number(Double(cyclerCoolMinutes)), "cycler_plates": .number(Double(cyclerPlates)),
         ]
     }
 }
@@ -454,6 +477,12 @@ extension APIClient {
     }
 
     @discardableResult
+    public func cyclerRefilled(machine: Int) async throws -> Machine {
+        try await decode(send("machines/\(machine)/cycler-refilled", method: "POST"))
+    }
+
+    public func plateCyclers() async throws -> [PlateCyclerPreset] { try await get("plate-cyclers") }
+
     public func bedCleared(machine: Int) async throws -> Machine {
         try await decode(send("machines/\(machine)/bed-cleared", method: "POST"))
     }
