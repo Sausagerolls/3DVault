@@ -342,6 +342,7 @@ struct MachineEditor: View {
                 Toggle("Plate cycler", isOn: Binding(get: { draft.plateCycler }, set: { on in
                     draft.plateCycler = on
                     if on && draft.cyclerGcode.isEmpty { draft.cyclerGcode = cyclers.first?.gcode ?? "" }
+                    if on && draft.cyclerPlates == 0 { draft.cyclerPlates = 5 }
                 }))
                 if draft.plateCycler {
                     let preset = cyclers.first { $0.gcode.trimmingCharacters(in: .whitespacesAndNewlines) == draft.cyclerGcode.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -366,7 +367,7 @@ struct MachineEditor: View {
                             .textInputAutocapitalization(.never)
                             #endif
                     }
-                    Stepper("Spare plates: \(draft.cyclerPlates == 0 ? "not counted" : "\(draft.cyclerPlates)")", value: $draft.cyclerPlates, in: 0...100)
+                    Stepper("Holds \(draft.cyclerPlates) plates", value: $draft.cyclerPlates, in: 1...100)
                     Picker("Let the plate cool first", selection: $draft.cyclerCoolMinutes) {
                         ForEach([0, 1, 2, 3, 5, 10, 15, 20, 30], id: \.self) { Text($0 == 0 ? "No wait" : "\($0) min").tag($0) }
                     }
@@ -375,7 +376,7 @@ struct MachineEditor: View {
                 Text("Plate Cycler")
             } footer: {
                 Text(draft.plateCycler
-                     ? "Each print sent by 3DVault ends by swapping the plate, so the queue carries on without anyone clearing the bed. 3DVault counts the spare plates down and stops swapping when they run out; mark the cycler refilled on the printer's card. Prints started on the printer or straight from a slicer don't swap."
+                     ? "When a print finishes and the next one in the queue is due, 3DVault first sends the printer the moves that swap the plate, whatever started the print. Each swap uses one loaded plate; set how many are loaded on the printer's card. A failed or cancelled print isn't swapped, so someone can check the bed first."
                      : "Swap the plate automatically at the end of each print.")
             }
 

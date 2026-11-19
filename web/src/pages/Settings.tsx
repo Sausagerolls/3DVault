@@ -564,15 +564,15 @@ function PlateCyclerSettings({ form, onChange }: { form: MachineForm; onChange: 
         <input
           type="checkbox"
           checked={!!form.plate_cycler}
-          onChange={(e) => onChange({ plate_cycler: e.target.checked, cycler_gcode: gcode || presets.data?.[0]?.gcode || "" })}
+          onChange={(e) => onChange({ plate_cycler: e.target.checked, cycler_gcode: gcode || presets.data?.[0]?.gcode || "", cycler_plates: form.cycler_plates || 5 })}
         />{" "}
         Plate cycler
       </label>
       {form.plate_cycler && (
         <>
           <p className="dim" style={{ margin: 0, fontSize: 13 }}>
-            Each print sent by 3DVault ends by swapping the plate, so the queue carries on without anyone clearing the bed. Prints started on the printer or from a slicer
-            directly don't swap.
+            When a print finishes and the next one in the queue is due, 3DVault first sends the printer the moves that swap the plate. That includes prints started on
+            the printer or from a slicer. A failed or cancelled print isn't swapped, so someone can check the bed first.
           </p>
           <label>
             Cycler
@@ -596,13 +596,13 @@ function PlateCyclerSettings({ form, onChange }: { form: MachineForm; onChange: 
             <label>
               Swap G-code
               <textarea rows={10} spellCheck={false} style={{ fontFamily: "ui-monospace, monospace", fontSize: 12 }} value={gcode} onChange={(e) => onChange({ cycler_gcode: e.target.value })} />
-              <span className="faint" style={{ fontSize: 12 }}>Added to the end of each print, after the printer's own end G-code.</span>
+              <span className="faint" style={{ fontSize: 12 }}>Sent to the printer on its own, after the print has finished.</span>
             </label>
           )}
           <div className="row" style={{ gap: 8 }}>
             <label className="grow">
-              Spare plates in the cycler
-              <input type="number" min={0} max={100} value={form.cycler_plates ?? 0} onChange={(e) => onChange({ cycler_plates: Math.max(0, Number(e.target.value) || 0) })} />
+              Plates the cycler holds
+              <input type="number" min={1} max={100} value={form.cycler_plates || 5} onChange={(e) => onChange({ cycler_plates: Math.min(100, Math.max(1, Number(e.target.value) || 1)) })} />
             </label>
             <label className="grow">
               Let the plate cool first
@@ -616,8 +616,8 @@ function PlateCyclerSettings({ form, onChange }: { form: MachineForm; onChange: 
             </label>
           </div>
           <span className="faint" style={{ fontSize: 12 }}>
-            3DVault counts the spare plates down and stops swapping when they run out, so the last print stays on the bed. Mark the cycler refilled on the printer's card. Set 0
-            to swap after every print without counting.
+            Each swap uses one loaded plate. With none left, 3DVault asks for the bed to be cleared instead. Set how many are loaded on the printer's card, here or in the
+            apps.
           </span>
         </>
       )}

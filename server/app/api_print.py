@@ -57,11 +57,10 @@ def _set_cycler(m: Machine, body: MachineIn) -> None:
             raise HTTPException(400, "Cooling time must be between 0 and 120 minutes")
         m.cycler_cool_minutes = body.cycler_cool_minutes
     if body.cycler_plates is not None:
-        if not 0 <= body.cycler_plates <= 100:
-            raise HTTPException(400, "Spare plates must be between 0 and 100")
-        if body.cycler_plates != m.cycler_plates:
-            m.cycler_left = body.cycler_plates  # a new stack size counts as a full stack
+        if not 1 <= body.cycler_plates <= 100:
+            raise HTTPException(400, "The cycler must hold between 1 and 100 plates")
         m.cycler_plates = body.cycler_plates
+        m.cycler_left = min(m.cycler_left or 0, m.cycler_plates)
     if m.plate_cycler and not m.cycler_gcode:
         raise HTTPException(400, "Choose the plate cycler, or enter the G-code that swaps the plate")
 
@@ -92,6 +91,7 @@ def _machine_out(db: Session, m: Machine) -> dict:
         "cycler_cool_minutes": m.cycler_cool_minutes,
         "cycler_plates": m.cycler_plates,
         "cycler_left": m.cycler_left,
+        "swap_pending": m.swap_pending,
         "has_camera": bool(driver and driver.has_camera),
         "cameras": machine_cameras(db, m.id),
         "formats": sorted(driver.formats) if driver else [],
@@ -228,7 +228,7 @@ async def cancel(machine_id: int, user: User = Depends(current_user)):
 @router.post("/machines/{machine_id}/bed-cleared")
 def bed_cleared(machine_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     m = _machine(db, machine_id)
-    m.needs_clear = False
+    m.needs_clear = m.swap_pending = False
     db.commit()
     manager.wake()
     return _machine_out(db, m)
@@ -242,11 +242,17 @@ def plate_cyclers(user: User = Depends(current_user)):
     return [{"id": k, "label": v["label"], "gcode": v["gcode"]} for k, v in PRESETS.items()]
 
 
-@router.post("/machines/{machine_id}/cycler-refilled")
-def cycler_refilled(machine_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    """The plate cycler has been loaded with a full stack of spare plates again."""
+class CyclerPlatesIn(BaseModel):
+    loaded: int
+
+
+@router.put("/machines/{machine_id}/cycler-plates")
+def set_cycler_plates(machine_id: int, body: CyclerPlatesIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """How many fresh plates are loaded in the plate cycler now, after someone loads or takes some."""
     m = _machine(db, machine_id)
-    m.cycler_left = m.cycler_plates
+    if not 0 <= body.loaded <= max(m.cycler_plates, 0):
+        raise HTTPException(400, f"The cycler holds {m.cycler_plates} plates")
+    m.cycler_left = body.loaded
     db.commit()
     manager.wake()
     return _machine_out(db, m)

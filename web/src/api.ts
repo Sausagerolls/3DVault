@@ -122,6 +122,7 @@ export type Machine = {
   cycler_cool_minutes?: number;
   cycler_plates?: number;
   cycler_left?: number;
+  swap_pending?: boolean;
   has_camera: boolean;
   /** Network cameras added to the printer. Older servers leave it out. */
   cameras?: MachineCamera[];

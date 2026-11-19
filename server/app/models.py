@@ -273,14 +273,16 @@ class Machine(Base):
     # What's loaded now: the Orca filament profile slices default to, and its colour (#RRGGBB).
     installed_filament: Mapped[str] = mapped_column(String(256), default="")
     installed_colour: Mapped[str] = mapped_column(String(16), default="")
-    # A plate cycler swaps the plate after each print (see platecycler.py). The moves to add to
-    # the end of each print, a wait for the plate to cool first, and how many spare plates the
-    # cycler holds and has left. With 0 plates set, plates aren't counted.
+    # A plate cycler swaps the plate between prints (see platecycler.py): the moves that swap it,
+    # a wait for the plate to cool first, how many plates the cycler holds, and how many fresh
+    # plates are loaded in it now. Swaps stop when none are left.
     plate_cycler: Mapped[bool] = mapped_column(Boolean, default=False)
     cycler_gcode: Mapped[str] = mapped_column(Text, default="")
     cycler_cool_minutes: Mapped[int] = mapped_column(Integer, default=0)
     cycler_plates: Mapped[int] = mapped_column(Integer, default=0)
     cycler_left: Mapped[int] = mapped_column(Integer, default=0)
+    # A print finished on the plate, so the cycler swaps it before the next print starts.
+    swap_pending: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     printer: Mapped[Printer | None] = relationship()
 

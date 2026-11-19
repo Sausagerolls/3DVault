@@ -175,6 +175,10 @@ class PrintManager:
             return
         # A printer stays "failed" after a failed or cancelled print until it starts another,
         # so once the bed is cleared that counts as ready too.
+        if (active is None and machine.needs_clear and machine.swap_pending and machine.plate_cycler
+                and machine.cycler_left > 0 and s.state in ("idle", "finished")):
+            self._start_swap(db, machine)
+            return
         if active is None and not machine.needs_clear and s.state in ("idle", "finished", "failed"):
             with self._lock:
                 if machine.id in self._sending:
@@ -191,6 +195,26 @@ class PrintManager:
                 with self._lock:
                     self._sending.add(machine.id)
                 self._pool.submit(self._send, machine.id, nxt.id)
+
+    def _start_swap(self, db, machine: Machine) -> None:
+        """Swap the used plate for a fresh one, once the next print is waiting."""
+        with self._lock:
+            if machine.id in self._sending:
+                return
+        waiting = db.query(PrintJob).filter(PrintJob.machine_id == machine.id, PrintJob.state == "queued").first()
+        if waiting is None:
+            return
+        job = PrintJob(
+            machine_id=machine.id, model_name="Plate swap", file_name="", plate=1,
+            options={"plate_swap_job": True}, state="uploading", started_at=utcnow(),
+        )
+        job.machine = machine
+        db.add(job)
+        db.flush()
+        with self._lock:
+            self._sending.add(machine.id)
+        log.info("swapping the plate on printer %s before the next print (job %s)", machine.id, job.id)
+        self._pool.submit(self._send, machine.id, job.id)
 
     def _adopt(self, db, machine: Machine, s: Status) -> None:
         """Record a print started outside 3DVault (on the printer, in a slicer or a phone app)
@@ -229,13 +253,21 @@ class PrintManager:
             job.remaining_s = 0
         self._seen.discard(job.id)
         machine = db.get(Machine, job.machine_id)
-        swapped = outcome == "finished" and bool((job.options or {}).get("plate_swap"))
-        if machine and swapped:
-            # The plate cycler put a fresh plate on the bed, so the queue carries on.
-            if machine.cycler_plates:
-                machine.cycler_left = max(0, machine.cycler_left - 1)
-        elif machine and outcome in ("finished", "failed", "cancelled") and job.started_at:
+        if (job.options or {}).get("plate_swap_job"):
+            if machine:
+                machine.swap_pending = False
+                if outcome == "finished":
+                    # A fresh plate is on the bed, so the queue carries on.
+                    machine.needs_clear = False
+                    machine.cycler_left = max(0, machine.cycler_left - 1)
+            log.info("plate swap job %s on printer %s %s", job.id, job.machine_id, outcome)
+            if outcome == "failed":
+                notify.job_event(job, outcome)
+            return
+        if machine and outcome in ("finished", "failed", "cancelled") and job.started_at:
             machine.needs_clear = True
+            # Only a finished print is swapped away; a failed one may have left a mess to check.
+            machine.swap_pending = outcome == "finished" and machine.plate_cycler
         # A finished or failed print sets the sender's print status on the model.
         if outcome in ("finished", "failed") and job.user_id and job.model_id:
             um = db.get(UserModel, (job.user_id, job.model_id))
@@ -250,31 +282,33 @@ class PrintManager:
     def _send(self, machine_id: int, job_id: int) -> None:
         error = ""
         swap_file: Path | None = None
+        is_swap = False
         try:
             with session_scope() as db:
                 job = db.get(PrintJob, job_id)
-                f = db.get(File, job.file_id) if job and job.file_id else None
-                if f is None:
-                    raise DriverError("The file was deleted")
-                path = file_path(f)
-                machine = db.get(Machine, machine_id)
-                # With a plate cycler, the print ends by swapping the plate, while spares are left.
-                if machine and machine.plate_cycler and machine.cycler_gcode and platecycler.supported(path) \
-                        and (not machine.cycler_plates or machine.cycler_left > 0):
+                is_swap = bool(job and (job.options or {}).get("plate_swap_job"))
+                if is_swap:
+                    machine = db.get(Machine, machine_id)
+                    driver_cls = DRIVERS.get(machine.kind) if machine else None
                     try:
-                        swap_file = platecycler.with_swap(path, job.plate, machine.cycler_gcode, machine.cycler_cool_minutes)
+                        swap_file, name = platecycler.swap_file(
+                            machine.cycler_gcode, machine.cycler_cool_minutes, set(driver_cls.formats) if driver_cls else set())
                     except platecycler.CyclerError as e:
-                        raise DriverError(f"Couldn't add the plate swap: {e}") from e
-                    path = swap_file
-                # Set either way, as a retried job carries the options of the first try.
-                job.options = {**(job.options or {}), "plate_swap": swap_file is not None}
-                req = PrintRequest(
-                    path=path,
-                    remote_name=remote_name(f.rel_path),
-                    plate=job.plate,
-                    ams_mapping=list(job.options.get("ams_mapping") or []),
-                    options=dict(job.options),
-                )
+                        raise DriverError(str(e)) from e
+                    # Nothing that probes or calibrates: there's a finished print on the bed.
+                    req = PrintRequest(path=swap_file, remote_name=name, plate=1, ams_mapping=[], options={
+                        "bed_levelling": False, "timelapse": False, "flow_cali": False, "vibration_cali": False})
+                else:
+                    f = db.get(File, job.file_id) if job and job.file_id else None
+                    if f is None:
+                        raise DriverError("The file was deleted")
+                    req = PrintRequest(
+                        path=file_path(f),
+                        remote_name=remote_name(f.rel_path),
+                        plate=job.plate,
+                        ams_mapping=list(job.options.get("ams_mapping") or []),
+                        options=dict(job.options),
+                    )
             self.driver(machine_id).send(req)
         except DriverError as e:
             error = str(e)
@@ -293,9 +327,16 @@ class PrintManager:
             if error:
                 job.state, job.error, job.finished_at = "failed", error, utcnow()
                 job.started_at = None  # never reached the bed, so it doesn't need clearing
+                if is_swap:
+                    # Don't keep trying: the bed still needs someone to look at it.
+                    machine = db.get(Machine, machine_id)
+                    if machine:
+                        machine.swap_pending = False
+                    notify.job_event(job, "failed")
             else:
                 job.state = "printing"
-                notify.job_event(job, "started")
+                if not is_swap:
+                    notify.job_event(job, "started")
         self.wake()
 
 

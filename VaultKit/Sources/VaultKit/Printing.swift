@@ -69,7 +69,10 @@ public struct Machine: Codable, Hashable, Identifiable, Sendable {
     public let cyclerGcode: String?
     public let cyclerCoolMinutes: Int?
     public let cyclerPlates: Int?
+    /// Fresh plates loaded in the cycler.
     public let cyclerLeft: Int?
+    /// A print finished, and the cycler swaps the plate before the next one.
+    public let swapPending: Bool?
     public let enabled: Bool
     public let needsClear: Bool
     public let hasCamera: Bool
@@ -476,13 +479,15 @@ extension APIClient {
         _ = try await send("machines/\(machine)/\(action)", method: "POST")
     }
 
+    /// Set how many fresh plates are loaded in the printer's plate cycler.
     @discardableResult
-    public func cyclerRefilled(machine: Int) async throws -> Machine {
-        try await decode(send("machines/\(machine)/cycler-refilled", method: "POST"))
+    public func setCyclerPlates(machine: Int, loaded: Int) async throws -> Machine {
+        try await decode(send("machines/\(machine)/cycler-plates", method: "PUT", json: ["loaded": .number(Double(loaded))]))
     }
 
     public func plateCyclers() async throws -> [PlateCyclerPreset] { try await get("plate-cyclers") }
 
+    @discardableResult
     public func bedCleared(machine: Int) async throws -> Machine {
         try await decode(send("machines/\(machine)/bed-cleared", method: "POST"))
     }

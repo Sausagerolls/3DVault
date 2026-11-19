@@ -210,25 +210,13 @@ private struct PrinterCard: View {
 
             ForEach(s.alerts ?? []) { alert in PrinterAlertRow(alert: alert) }
 
-            if machine.plateCycler == true, let plates = machine.cyclerPlates, plates > 0 {
-                let left = machine.cyclerLeft ?? 0
-                HStack {
-                    Label(left > 0 ? "Plate cycler: \(left) of \(plates) spare plates left" : "Plate cycler is out of spare plates. Prints end without a swap until it's refilled.",
-                          systemImage: "square.stack.3d.up")
-                        .font(.callout).foregroundStyle(left > 0 ? Color.secondary : Color.orange)
-                    Spacer()
-                    if left != plates {
-                        Button("Refilled") { run { try await $0.cyclerRefilled(machine: machine.id) } }
-                            .buttonStyle(.bordered)
-                            .disabled(busy)
-                            .help("The cycler has a full stack of spare plates again")
-                    }
-                }
+            if machine.plateCycler == true {
+                CyclerPlatesRow(machine: machine)
             }
 
             if machine.needsClear {
                 HStack {
-                    Label("Clear the bed before the next print starts.", systemImage: "exclamationmark.triangle.fill")
+                    Label(clearMessage, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout).foregroundStyle(.orange)
                     Spacer()
                     Button("Bed Cleared") { clearBed() }
@@ -410,6 +398,13 @@ private struct PrinterCard: View {
         }
     }
 
+    private var clearMessage: String {
+        guard machine.plateCycler == true, machine.swapPending == true else { return "Clear the bed before the next print starts." }
+        return (machine.cyclerLeft ?? 0) > 0
+            ? "The plate cycler swaps the plate before the next print."
+            : "Load plates into the plate cycler, or clear the bed, before the next print starts."
+    }
+
     private func clearBed() {
         run { try await $0.bedCleared(machine: machine.id) }
     }
@@ -499,6 +494,62 @@ struct StateBadge: View {
         case "paused", "queued", "needs_clear": .orange
         case "failed": .red
         default: .gray
+        }
+    }
+}
+
+/// Fresh plates loaded in the plate cycler, which whoever loads plates updates here.
+private struct CyclerPlatesRow: View {
+    @Environment(AppState.self) private var state
+    let machine: Machine
+    @State private var loaded: Int?
+    @State private var saving = false
+    @State private var error: String?
+
+    var body: some View {
+        let max = machine.cyclerPlates ?? 0
+        let count = loaded ?? machine.cyclerLeft ?? 0
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label("Plate cycler", systemImage: "square.stack.3d.up")
+                    .font(.callout)
+                Spacer()
+                Stepper(value: Binding(get: { count }, set: { set($0) }), in: 0...Swift.max(max, 0)) {
+                    Text("\(count) of \(max) loaded")
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(count > 0 ? Color.secondary : Color.orange)
+                }
+                .fixedSize()
+                .disabled(saving)
+                if count < max {
+                    Button("Full") { set(max) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(saving)
+                        .help("The cycler is full of fresh plates")
+                }
+            }
+            if let error {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
+        }
+        .onChange(of: machine.cyclerLeft) { loaded = nil }
+    }
+
+    private func set(_ n: Int) {
+        guard let client = state.client else { return }
+        loaded = n
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                try await client.setCyclerPlates(machine: machine.id, loaded: n)
+                error = nil
+                state.changed()
+            } catch {
+                self.error = error.localizedDescription
+                loaded = nil
+            }
         }
     }
 }

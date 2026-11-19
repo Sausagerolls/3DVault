@@ -197,21 +197,16 @@ function PrinterCard({ m }: { m: Machine }) {
         s.message && !s.alerts?.length && <p className="dim" style={{ margin: 0, color: s.state === "failed" ? "var(--danger)" : undefined }}>{s.message}</p>
       )}
       <PrinterAlerts alerts={s.alerts} />
-      {m.plate_cycler && !!m.cycler_plates && (
-        <div className="row" style={{ gap: 8 }}>
-          <span className="grow dim" style={{ color: m.cycler_left ? undefined : "#d9822b" }}>
-            Plate cycler: {m.cycler_left ? `${m.cycler_left} of ${m.cycler_plates} spare plates left` : "out of spare plates. Prints end without a swap until it's refilled."}
-          </span>
-          {m.cycler_left !== m.cycler_plates && (
-            <button className="small" disabled={busy} onClick={() => act("cycler-refilled")} title="The cycler has a full stack of spare plates again">
-              Refilled
-            </button>
-          )}
-        </div>
-      )}
+      {m.plate_cycler && <CyclerPlates m={m} />}
       {m.needs_clear && (
         <div className="row" style={{ gap: 8 }}>
-          <span className="grow" style={{ color: "#d9822b" }}>Clear the bed before the next print starts.</span>
+          <span className="grow" style={{ color: "#d9822b" }}>
+            {m.plate_cycler && m.swap_pending
+              ? m.cycler_left
+                ? "The plate cycler swaps the plate before the next print."
+                : "Load plates into the plate cycler, or clear the bed, before the next print starts."
+              : "Clear the bed before the next print starts."}
+          </span>
           <button className="small primary" disabled={busy} onClick={() => act("bed-cleared")}>Bed cleared</button>
         </div>
       )}
@@ -332,6 +327,32 @@ function CameraFullScreen({ m, feeds, feed, setFeed, temp, onClose }: {
           s.message && <span style={{ fontSize: 13, opacity: 0.8 }}>{s.message}</span>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Fresh plates loaded in the plate cycler, which anyone loading plates updates. */
+function CyclerPlates({ m }: { m: Machine }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const loaded = m.cycler_left ?? 0;
+  const max = m.cycler_plates ?? 0;
+  const set = async (n: number) => {
+    try {
+      await api(`/machines/${m.id}/cycler-plates`, { method: "PUT", json: { loaded: n } });
+      qc.invalidateQueries({ queryKey: ["machines"] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  return (
+    <div className="row" style={{ gap: 8 }}>
+      <span className="grow" style={{ color: loaded ? undefined : "#d9822b" }}>
+        Plate cycler: {loaded} of {max} plates loaded
+      </span>
+      <button className="small" disabled={loaded <= 0} onClick={() => set(loaded - 1)} aria-label="One fewer plate loaded">−</button>
+      <button className="small" disabled={loaded >= max} onClick={() => set(loaded + 1)} aria-label="One more plate loaded">+</button>
+      {loaded < max && <button className="small" onClick={() => set(max)} title="The cycler is full of fresh plates">Full</button>}
     </div>
   );
 }
