@@ -196,6 +196,8 @@ def rescan_library() -> None:
                     model.category_id = cat.id if cat else None
                     model.untriaged = False
                 model.tags = services.get_or_create_tags(db, side.get("tags") or [])
+                if side.get("print_upload"):
+                    model.print_upload, model.untriaged = True, False
             known = {f.rel_path: f for f in model.files}
             on_disk = set()
             for p in d.rglob("*"):

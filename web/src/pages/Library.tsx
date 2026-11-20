@@ -37,6 +37,7 @@ export default function Library({ preset = {}, title = "Library" }: { preset?: F
   const filters = useMemo(() => ({ ...userFilters, ...preset }), [userFilters, preset]);
   const query = toQuery(filters);
   const trashed = preset.trashed === "true";
+  const uploads = preset.uploads === "true";
 
   const [cardW, setCardW] = useState(() => Number(safeGet("vault.cardW")) || 210);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -201,11 +202,16 @@ export default function Library({ preset = {}, title = "Library" }: { preset?: F
           </div>
           <div className="grid-wrap">
             {trashed && <p className="dim" style={{ marginTop: 0 }}>Items in the trash are deleted for good after 30 days.</p>}
+            {uploads && (
+              <p className="dim" style={{ marginTop: 0 }}>
+                Prints sent to a printer from a slicer or the apps. They stay out of the library. Open one and choose Add to Library to keep it there.
+              </p>
+            )}
             {list.error && <div className="error-box">{(list.error as Error).message}</div>}
             {!list.isLoading && items.length === 0 && (
               <div className="empty">
-                {chips.length || preset.untriaged || trashed ? (
-                  preset.untriaged ? "Nothing waiting. Everything is categorised." : trashed ? "Trash is empty." : "No models match these filters."
+                {chips.length || preset.untriaged || trashed || uploads ? (
+                  preset.untriaged ? "Nothing waiting. Everything is categorised." : trashed ? "Trash is empty." : uploads && !chips.length ? "Nothing sent to a printer yet." : "No models match these filters."
                 ) : (
                   <>
                     <p>Your library is empty.</p>

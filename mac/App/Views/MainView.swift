@@ -78,6 +78,7 @@ struct MainView: View {
         switch section ?? .all {
         case .all, .pinned, .printers: break
         case .untriaged: q.untriaged = true
+        case .uploads: q.uploads = true
         case .favourites: q.favourite = true
         case .flagged: q.flagged = true
         case .trash: q.trashed = true
@@ -171,6 +172,7 @@ struct MainView: View {
         switch section ?? .all {
         case .all: "Library"
         case .untriaged: "Untriaged"
+        case .uploads: "Print Uploads"
         case .favourites: "Favourites"
         case .flagged: "Has problems"
         case .trash: "Trash"

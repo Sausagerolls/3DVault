@@ -98,6 +98,7 @@ def write_sidecar(model: Model) -> None:
         "author": model.author,
         "license": model.license,
         "print_notes": model.print_notes,
+        "print_upload": model.print_upload,
         "printers": [p.name for p in model.printers],
         "created_at": model.created_at.isoformat() if model.created_at else None,
     }

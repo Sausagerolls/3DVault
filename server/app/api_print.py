@@ -9,17 +9,17 @@ from fastapi.responses import FileResponse, Response
 from starlette.datastructures import UploadFile
 from pydantic import BaseModel
 from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from .api_cameras import machine_cameras
 from .auth import current_user, require_admin
 from .db import get_db
 from .drivers import DRIVERS, DriverError, Status
-from .formats import print_format, sliced_3mf_info
+from .formats import parse_duration, print_format, sliced_3mf_info
 from .library import file_path
-from . import prepare, printer_errors, services, slicer, toolpaths
+from . import prepare, printer_errors, services, slicer, spools, toolpaths
 from .mesh import MeshError
-from .models import File, Machine, Model, Printer, PrintJob, SliceTask, User
+from .models import File, Machine, Model, Printer, PrintJob, SliceTask, User, utcnow
 from .printing import ACTIVE, QUEUE_ORDER, manager
 from .secretbox import seal
 
@@ -70,7 +70,9 @@ def _machine_out(db: Session, m: Machine) -> dict:
     active = (
         db.query(PrintJob).filter(PrintJob.machine_id == m.id, PrintJob.state.in_(ACTIVE)).order_by(PrintJob.id).first()
     )
-    queued = db.query(PrintJob).filter(PrintJob.machine_id == m.id, PrintJob.state == "queued").count()
+    waiting = db.query(PrintJob).filter(PrintJob.machine_id == m.id, PrintJob.state == "queued").order_by(*QUEUE_ORDER).all()
+    estimates = [job_estimate(j) for j in waiting]
+    warnings = spools.queue_warnings(m, active, waiting)
     driver = DRIVERS.get(m.kind)
     return {
         "id": m.id,
@@ -97,7 +99,13 @@ def _machine_out(db: Session, m: Machine) -> dict:
         "formats": sorted(driver.formats) if driver else [],
         "status": (s or Status(state="offline", message="Disabled")).as_dict(),
         "active_job": _job_out(active) if active else None,
-        "queued": queued,
+        "queued": len(waiting),
+        # Slicer estimates for the waiting prints added up, and how many had none.
+        "queue_s": sum(e for e in estimates if e),
+        "queue_unknown": sum(1 for e in estimates if not e),
+        "spool": spools.spool_out(m),
+        # Waiting prints that may not fit on the spool or were sliced for another material.
+        "queue_warnings": len(warnings),
     }
 
 
@@ -258,6 +266,46 @@ def set_cycler_plates(machine_id: int, body: CyclerPlatesIn, db: Session = Depen
     return _machine_out(db, m)
 
 
+class SpoolIn(BaseModel):
+    material: str
+    diameter: float = 1.75
+    weight_g: float
+    # Leave out when loading a new spool, which starts full. Give it to correct what's left,
+    # after weighing the spool for instance.
+    left_g: float | None = None
+
+
+@router.put("/machines/{machine_id}/spool")
+def set_spool(machine_id: int, body: SpoolIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Record the filament spool loaded on a printer."""
+    m = _machine(db, machine_id)
+    if not body.material.strip():
+        raise HTTPException(400, "Enter the filament material, such as PLA")
+    if body.diameter not in spools.DIAMETERS:
+        raise HTTPException(400, "Filament diameter must be 1.75 or 2.85 mm")
+    if not 0 < body.weight_g <= 20000:
+        raise HTTPException(400, "Enter how much filament the spool holds, in grams")
+    if body.left_g is not None and not 0 <= body.left_g <= body.weight_g:
+        raise HTTPException(400, "What's left can't be more than the spool holds")
+    m.spool_material, m.spool_diameter, m.spool_weight_g = body.material.strip()[:64], body.diameter, body.weight_g
+    if body.left_g is None:
+        m.spool_left_g, m.spool_loaded_at = body.weight_g, utcnow()
+    else:
+        m.spool_left_g = body.left_g
+    db.commit()
+    return _machine_out(db, m)
+
+
+@router.delete("/machines/{machine_id}/spool")
+def clear_spool(machine_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Stop tracking the spool, when it's run out or been taken off."""
+    m = _machine(db, machine_id)
+    m.spool_weight_g = m.spool_left_g = 0
+    m.spool_loaded_at = None
+    db.commit()
+    return _machine_out(db, m)
+
+
 @router.get("/machines/{machine_id}/camera")
 async def camera(machine_id: int, user: User = Depends(current_user)):
     try:
@@ -272,7 +320,20 @@ async def camera(machine_id: int, user: User = Depends(current_user)):
 # ---------------------------------------------------------------- jobs
 
 
-def _job_out(j: PrintJob) -> dict:
+def job_estimate(j: PrintJob) -> int | None:
+    """How long the slicer expects the job's plate to take, in seconds, if the file says."""
+    db = object_session(j)
+    f = db.get(File, j.file_id) if db is not None and j.file_id else None
+    if f is None:
+        return None
+    meta = f.meta or {}
+    for plate in (meta.get("sliced") or {}).get("plates") or []:
+        if plate.get("index") == j.plate and plate.get("time_s"):
+            return int(plate["time_s"])
+    return parse_duration(meta.get("print_time"))
+
+
+def _job_out(j: PrintJob, warning: str = "") -> dict:
     error, error_url = printer_errors.explain_job_error(j.error)
     return {
         "id": j.id,
@@ -291,6 +352,9 @@ def _job_out(j: PrintJob) -> dict:
         "layer": j.layer,
         "total_layers": j.total_layers,
         "remaining_s": j.remaining_s,
+        "estimate_s": job_estimate(j),
+        "filament_g": spools.job_filament(j, j.machine)[0] if j.state == "queued" else None,
+        "warning": warning,
         "error": error,
         "error_url": error_url,
         "created_at": j.created_at,
@@ -393,11 +457,26 @@ def list_jobs(
         q = q.filter(or_(PrintJob.user_id == user.id, PrintJob.user_id.is_(None)) if external else PrintJob.user_id == user.id)
     # Waiting jobs come first, in the order they will print.
     waiting = q.filter(PrintJob.state == "queued").order_by(*QUEUE_ORDER).all()
+    warnings = _spool_warnings(db, waiting)
     if active:
         running = q.filter(PrintJob.state.in_(ACTIVE)).order_by(PrintJob.id).all()
-        return [_job_out(j) for j in (running + waiting)[:limit]]
+        return [_job_out(j, warnings.get(j.id, "")) for j in (running + waiting)[:limit]]
     rest = q.filter(PrintJob.state != "queued").order_by(PrintJob.id.desc()).limit(min(limit, 200)).all()
-    return [_job_out(j) for j in waiting + rest]
+    return [_job_out(j, warnings.get(j.id, "")) for j in waiting + rest]
+
+
+def _spool_warnings(db: Session, waiting: list[PrintJob]) -> dict[int, str]:
+    """Spool warnings for waiting jobs, worked out per printer over its whole queue, since a job
+    can only be judged after the ones ahead of it."""
+    out: dict[int, str] = {}
+    for machine_id in {j.machine_id for j in waiting}:
+        m = db.get(Machine, machine_id)
+        if m is None or not m.spool_weight_g:
+            continue
+        queue = db.query(PrintJob).filter(PrintJob.machine_id == machine_id, PrintJob.state == "queued").order_by(*QUEUE_ORDER).all()
+        active = db.query(PrintJob).filter(PrintJob.machine_id == machine_id, PrintJob.state.in_(ACTIVE)).order_by(PrintJob.id).first()
+        out.update(spools.queue_warnings(m, active, queue))
+    return out
 
 
 class QueueOrderIn(BaseModel):

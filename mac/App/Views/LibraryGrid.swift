@@ -69,6 +69,8 @@ struct LibraryGrid: View {
 
     /// Dragging a model hands over its main printable file.
     private func dragProvider(_ m: ModelSummary) -> NSItemProvider {
+        // Fetched while the pointer rested on the card (see ModelCell), so slicers can take it.
+        if let url = state.files.dragReady[m.id], let provider = state.files.dragProvider(local: url) { return provider }
         if let pinned = state.pins.pinned[m.id], let f = Slicer.filesToOpen(pinned).first {
             return state.files.dragProvider(f, modelId: m.id)
         }
@@ -204,6 +206,12 @@ struct ModelCell: View {
                 hovering = false
             }
             isStillHovering = h
+        }
+        .task(id: hovering) {
+            // Fetch the file a drag hands over while the pointer rests here, so it can be
+            // dropped straight into a slicer.
+            guard hovering, model.deletedAt == nil else { return }
+            await state.files.prefetchModel(model.id) { try await ModelActions.detail(model.id, state: state) }
         }
     }
 

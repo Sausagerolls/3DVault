@@ -47,6 +47,10 @@ struct SidebarView: View {
                     .badge(state.pins.pinned.count)
                     .tag(LibrarySection.pinned)
                 Label("Printers", systemImage: "printer").tag(LibrarySection.printers)
+                Label("Print Uploads", systemImage: "arrow.up.doc")
+                    .badge(state.stats?.uploads ?? 0)
+                    .tag(LibrarySection.uploads)
+                    .help("Prints sent to a printer from a slicer or the apps, kept apart from the library")
             }
 
             if !pinnedRows.isEmpty {

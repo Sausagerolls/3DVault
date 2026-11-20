@@ -112,6 +112,9 @@ class Model(Base):
     print_notes: Mapped[str] = mapped_column(Text, default="")
     cover_file_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     untriaged: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    # Sent to a printer's queue from a slicer or the apps. Kept in Print Uploads, apart from the
+    # library, until someone adds it to the library.
+    print_upload: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     uploader_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -283,6 +286,13 @@ class Machine(Base):
     cycler_left: Mapped[int] = mapped_column(Integer, default=0)
     # A print finished on the plate, so the cycler swaps it before the next print starts.
     swap_pending: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The filament spool loaded now, as recorded by whoever loaded it. spool_left_g goes down by
+    # each print's slicer estimate as 3DVault's prints end. No spool is recorded while weight is 0.
+    spool_material: Mapped[str] = mapped_column(String(64), default="")
+    spool_diameter: Mapped[float] = mapped_column(Float, default=1.75)
+    spool_weight_g: Mapped[float] = mapped_column(Float, default=0)
+    spool_left_g: Mapped[float] = mapped_column(Float, default=0)
+    spool_loaded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     printer: Mapped[Printer | None] = relationship()
 

@@ -13,6 +13,8 @@ export type ModelSummary = {
   cover_has_preview: boolean;
   preview_file_id: number | null;
   untriaged: boolean;
+  /** Sent to a printer from a slicer or the apps: kept in Print Uploads, not the library. */
+  print_upload?: boolean;
   size_x: number | null;
   size_y: number | null;
   size_z: number | null;
@@ -96,6 +98,12 @@ export type PrintJob = {
   layer: number | null;
   total_layers: number | null;
   remaining_s: number | null;
+  /** The slicer's estimate of how long the print takes, when the file says. */
+  estimate_s?: number | null;
+  /** Filament the slicer expects a waiting print to use, in grams. */
+  filament_g?: number | null;
+  /** Why a waiting print may not work with the loaded spool. */
+  warning?: string;
   error: string;
   /** Help page for the printer error code in error, when it names one. */
   error_url?: string;
@@ -130,7 +138,15 @@ export type Machine = {
   status: PrinterStatus;
   active_job: PrintJob | null;
   queued: number;
+  /** Slicer estimates of the waiting prints added up, and how many had none. Older servers leave them out. */
+  queue_s?: number;
+  queue_unknown?: number;
+  /** The filament spool recorded as loaded, if any. Older servers leave it out. */
+  spool?: Spool | null;
+  /** Waiting prints that may not fit on the spool or were sliced for another material. */
+  queue_warnings?: number;
 };
+export type Spool = { material: string; diameter: number; weight_g: number; left_g: number; loaded_at: string | null };
 export type MachineCamera = { id: number; name: string; fps: number; height: number };
 /** A network camera's settings, as admins edit them. */
 export type CameraConfig = MachineCamera & { machine_id: number; url: string; username: string; has_password: boolean; enabled: boolean };

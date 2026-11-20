@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import notify, platecycler
+from . import notify, platecycler, spools
 from .db import session_scope
 from .drivers import DRIVERS, Driver, DriverError, MachineConfig, PrintRequest, Status
 from .library import file_path
@@ -264,6 +264,8 @@ class PrintManager:
             if outcome == "failed":
                 notify.job_event(job, outcome)
             return
+        if machine:
+            spools.use_filament(machine, job, outcome)
         if machine and outcome in ("finished", "failed", "cancelled") and job.started_at:
             machine.needs_clear = True
             # Only a finished print is swapped away; a failed one may have left a mess to check.

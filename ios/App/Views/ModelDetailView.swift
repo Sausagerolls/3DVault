@@ -260,6 +260,17 @@ struct ModelDetailView: View {
                     .submitLabel(.done)
                     .onSubmit { patch(["name": .string(model?.name ?? m.name)]) }
             }
+            if m.printUpload == true && m.deletedAt == nil && !readOnly {
+                HStack {
+                    Text("In Print Uploads: sent to a printer, not in the library.").font(.callout).foregroundStyle(.blue)
+                    Spacer()
+                    Button("Add to Library") { patch(["print_upload": .bool(false)]) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+                .padding(10)
+                .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            }
             if m.untriaged && !readOnly {
                 HStack {
                     Text("New: pick a category to file it.").font(.callout).foregroundStyle(.orange)

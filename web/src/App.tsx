@@ -17,6 +17,9 @@ const PreparePage = lazy(() => import("./pages/Prepare"));
 const UserCtx = createContext<User | null>(null);
 export const useUser = () => useContext(UserCtx)!;
 
+// Kept outside the component so the preset is the same object on every render.
+const UPLOADS = { uploads: "true" };
+
 export default function App() {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ["auth-status"], queryFn: () => api<{ needs_setup: boolean }>("/auth/status") });
@@ -63,7 +66,7 @@ function Shell() {
   const [dragging, setDragging] = useState(false);
   const stats = useQuery({
     queryKey: ["stats"],
-    queryFn: () => api<{ models: number; untriaged: number; trash: number }>("/stats"),
+    queryFn: () => api<{ models: number; untriaged: number; trash: number; uploads?: number }>("/stats"),
     refetchInterval: 30_000,
   });
   const [search, setSearch] = useState(params.get("q") ?? "");
@@ -105,7 +108,7 @@ function Shell() {
   }, [location.pathname, navigate]);
 
   const submitSearch = (q: string) => {
-    if (location.pathname !== "/" && location.pathname !== "/untriaged") {
+    if (!["/", "/untriaged", "/uploads"].includes(location.pathname)) {
       navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
       return;
     }
@@ -153,6 +156,10 @@ function Shell() {
             <Icon name="printer" />
             <span className="label">Printers</span>
           </NavLink>
+          <NavLink to="/uploads" title="Prints sent to a printer from a slicer or the apps, kept apart from the library">
+            <Icon name="folder" />
+            <span className="label">Print Uploads</span>
+          </NavLink>
           <NavLink to="/upload">
             <Icon name="upload" />
             <span className="label">Upload</span>
@@ -175,6 +182,7 @@ function Shell() {
           <Route path="/" element={<Library />} />
           <Route path="/untriaged" element={<Library preset={{ untriaged: "true" }} title="Untriaged" />} />
           <Route path="/trash" element={<Library preset={{ trashed: "true" }} title="Trash" />} />
+          <Route path="/uploads" element={<Library preset={UPLOADS} title="Print Uploads" />} />
           <Route path="/models/:id" element={<ModelPage />} />
           <Route path="/upload" element={<Upload />} />
           <Route path="/printers" element={<PrintersPage />} />

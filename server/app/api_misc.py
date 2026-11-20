@@ -332,9 +332,10 @@ def jobs_summary(db: Session = Depends(get_db), user: User = Depends(current_use
 
 @router.get("/stats")
 def stats(db: Session = Depends(get_db), user: User = Depends(current_user)):
-    live = db.query(Model).filter(Model.deleted_at.is_(None))
+    live = db.query(Model).filter(Model.deleted_at.is_(None), Model.print_upload.is_(False))
     return {
         "models": live.count(),
+        "uploads": db.query(Model).filter(Model.deleted_at.is_(None), Model.print_upload.is_(True)).count(),
         "untriaged": live.filter(Model.untriaged.is_(True)).count(),
         "trash": db.query(Model).filter(Model.deleted_at.isnot(None)).count(),
         "tags": db.query(func.count(func.distinct(model_tags.c.tag_id))).scalar(),

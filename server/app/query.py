@@ -21,7 +21,7 @@ from .models import (
 FILTER_KEYS = {
     "q", "category_id", "tags", "status", "favourite", "min_rating", "flagged", "flag_kind", "ext",
     "uploader_id", "added_after", "added_before", "printer_id", "max_x", "max_y", "max_z", "min_tris",
-    "max_tris", "min_parts", "max_parts", "untriaged", "collection_id", "trashed", "sort",
+    "max_tris", "min_parts", "max_parts", "untriaged", "collection_id", "trashed", "uploads", "sort",
 }
 SORTS = {
     "new": Model.created_at.desc(),
@@ -69,6 +69,10 @@ def build_query(db: Session, user: User, p: dict) -> Query:
     q = db.query(Model)
     trashed = _bool(p.get("trashed"))
     q = q.filter(Model.deleted_at.isnot(None) if trashed else Model.deleted_at.is_(None))
+    # Print uploads stay out of the library. The trash shows both unless asked.
+    uploads = _bool(p.get("uploads"))
+    if uploads is not None or not trashed:
+        q = q.filter(Model.print_upload.is_(bool(uploads)))
 
     if p.get("q"):
         match = fts_query(p["q"])
@@ -180,7 +184,7 @@ def clean_params(p: dict) -> dict:
 def category_counts(db: Session) -> dict[int, int]:
     rows = (
         db.query(Model.category_id, func.count(Model.id))
-        .filter(Model.deleted_at.is_(None))
+        .filter(Model.deleted_at.is_(None), Model.print_upload.is_(False))
         .group_by(Model.category_id)
         .all()
     )
@@ -191,7 +195,7 @@ def tag_counts(db: Session) -> list[tuple[Tag, int]]:
     return (
         db.query(Tag, func.count(model_tags.c.model_id))
         .join(model_tags, model_tags.c.tag_id == Tag.id)
-        .join(Model, and_(Model.id == model_tags.c.model_id, Model.deleted_at.is_(None)))
+        .join(Model, and_(Model.id == model_tags.c.model_id, Model.deleted_at.is_(None), Model.print_upload.is_(False)))
         .group_by(Tag.id)
         .order_by(func.count(model_tags.c.model_id).desc(), Tag.name)
         .all()

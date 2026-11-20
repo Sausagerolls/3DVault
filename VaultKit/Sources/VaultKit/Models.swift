@@ -57,6 +57,8 @@ public struct ModelSummary: Codable, Hashable, Identifiable, Sendable {
     public var coverHasPreview: Bool
     public var previewFileId: Int?
     public var untriaged: Bool
+    /// Sent to a printer from a slicer or the apps: kept in Print Uploads, not the library.
+    public var printUpload: Bool?
     public var sizeX: Double?
     public var sizeY: Double?
     public var sizeZ: Double?
@@ -124,6 +126,8 @@ public struct ModelDetail: Codable, Hashable, Identifiable, Sendable {
     public var coverFileId: Int?
     public var previewFileId: Int?
     public var untriaged: Bool
+    /// Sent to a printer from a slicer or the apps: kept in Print Uploads, not the library.
+    public var printUpload: Bool?
     public var sizeX: Double?
     public var sizeY: Double?
     public var sizeZ: Double?
@@ -150,7 +154,8 @@ public struct ModelDetail: Codable, Hashable, Identifiable, Sendable {
     public var summary: ModelSummary {
         ModelSummary(
             id: id, slug: slug, name: name, categoryId: categoryId, tags: tags, coverFileId: coverFileId,
-            coverHasPreview: false, previewFileId: previewFileId, untriaged: untriaged, sizeX: sizeX, sizeY: sizeY,
+            coverHasPreview: false, previewFileId: previewFileId, untriaged: untriaged, printUpload: printUpload,
+            sizeX: sizeX, sizeY: sizeY,
             sizeZ: sizeZ, partCount: partCount, triCount: triCount, flagCount: flags.filter { !$0.resolved }.count,
             createdAt: createdAt, updatedAt: updatedAt, deletedAt: deletedAt, me: me,
             processing: files.contains { $0.status == "pending" })
@@ -247,6 +252,8 @@ public struct Stats: Codable, Sendable {
     public let models: Int
     public let untriaged: Int
     public let trash: Int
+    /// Models in Print Uploads. Older servers leave it out.
+    public let uploads: Int?
 }
 
 /// Loosely typed JSON for file metadata.

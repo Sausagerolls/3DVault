@@ -203,6 +203,14 @@ export default function ModelPage() {
               <Icon name="heart" className={m.me.favourite ? "fav" : ""} />
             </button>
           </div>
+          {m.print_upload && !m.deleted_at && (
+            <div className="row" style={{ background: "var(--accent-soft)", padding: "8px 12px", borderRadius: 8 }}>
+              <span className="grow" style={{ color: "var(--accent)" }}>In Print Uploads: sent to a printer, not in the library.</span>
+              <button className="small" onClick={() => patch({ print_upload: false })}>
+                Add to Library
+              </button>
+            </div>
+          )}
           {m.untriaged && !m.deleted_at && (
             <div className="row" style={{ background: "var(--accent-soft)", padding: "8px 12px", borderRadius: 8 }}>
               <span className="grow" style={{ color: "var(--accent)" }}>New: pick a category to file it.</span>

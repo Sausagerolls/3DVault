@@ -29,8 +29,51 @@ final class FileCache {
         return dest
     }
 
-    /// Item provider that downloads lazily when the drop lands (Finder, slicer, Desktop).
+    /// The local copy if it is already on this Mac, without downloading.
+    func cached(_ file: VaultFile, modelId: Int) -> URL? {
+        let pinned = pinnedDir.appending(path: "\(modelId)/files/\(file.relPath)")
+        if FileManager.default.fileExists(atPath: pinned.path) { return pinned }
+        let dest = cacheDir.appending(path: "\(file.sha256.prefix(16))/\(file.name)")
+        return FileManager.default.fileExists(atPath: dest.path) ? dest : nil
+    }
+
+    /// Files fetched ahead of a drag, by model: the file a dragged model hands over.
+    private(set) var dragReady: [Int: URL] = [:]
+    private var fetching: Set<String> = []
+    /// Bigger files are only fetched when they are dropped, not ahead of a drag.
+    private let prefetchLimit = 300 * 1024 * 1024
+
+    /// Download a file ahead of a drag. Slicers built on wxWidgets or Qt (Bambu Studio,
+    /// OrcaSlicer, PrusaSlicer) only take a drop of a file already on disk, not one Finder would
+    /// download as it lands, so the copy needs to be here before the drag starts.
+    func prefetch(_ file: VaultFile, modelId: Int) async -> URL? {
+        if let url = cached(file, modelId: modelId) { return url }
+        let key = "\(modelId)/\(file.id)"
+        guard file.size <= prefetchLimit, !fetching.contains(key) else { return nil }
+        fetching.insert(key)
+        defer { fetching.remove(key) }
+        return try? await local(file, modelId: modelId)
+    }
+
+    /// Fetch the file a dragged model hands over (see LibraryGrid) ahead of the drag.
+    func prefetchModel(_ modelId: Int, detail: () async throws -> ModelDetail) async {
+        if let url = dragReady[modelId], FileManager.default.fileExists(atPath: url.path) { return }
+        guard let m = try? await detail(), let f = Slicer.filesToOpen(m).first,
+              let url = await prefetch(f, modelId: modelId) else { return }
+        dragReady[modelId] = url
+    }
+
+    /// A drag of a file already on this Mac: a real file, which any app takes.
+    func dragProvider(local url: URL) -> NSItemProvider? {
+        guard let provider = NSItemProvider(contentsOf: url) else { return nil }
+        provider.suggestedName = url.lastPathComponent
+        return provider
+    }
+
+    /// Item provider for a file: the real file if it's here, else one that downloads when the drop
+    /// lands, which Finder and the Desktop take.
     func dragProvider(_ file: VaultFile, modelId: Int) -> NSItemProvider {
+        if let url = cached(file, modelId: modelId), let provider = dragProvider(local: url) { return provider }
         let provider = NSItemProvider()
         provider.suggestedName = file.name
         let type = UTType(filenameExtension: file.ext) ?? .data

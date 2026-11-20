@@ -76,6 +76,7 @@ class ModelSummary(BaseModel):
     cover_has_preview: bool = False
     preview_file_id: int | None = None
     untriaged: bool
+    print_upload: bool = False
     size_x: float | None
     size_y: float | None
     size_z: float | None
@@ -123,6 +124,7 @@ class ModelPatch(BaseModel):
     printer_ids: list[int] | None = None
     cover_file_id: int | None = None
     untriaged: bool | None = None
+    print_upload: bool | None = None
 
 
 class MyStatePatch(BaseModel):

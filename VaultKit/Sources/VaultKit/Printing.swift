@@ -82,6 +82,14 @@ public struct Machine: Codable, Hashable, Identifiable, Sendable {
     public let status: PrinterStatus
     public let activeJob: PrintJob?
     public let queued: Int
+    /// Slicer estimates of the waiting prints added up, in seconds, and how many had none.
+    /// Older servers leave them out.
+    public let queueS: Int?
+    public let queueUnknown: Int?
+    /// The filament spool recorded as loaded, if any.
+    public let spool: Spool?
+    /// Waiting prints that may not fit on the spool or were sliced for another material.
+    public let queueWarnings: Int?
 }
 
 /// A network camera watching a printer, as viewers see it.
@@ -265,6 +273,12 @@ public struct PrintJob: Codable, Hashable, Identifiable, Sendable {
     public let layer: Int?
     public let totalLayers: Int?
     public let remainingS: Int?
+    /// The slicer's estimate of how long the print takes, when the file says.
+    public let estimateS: Int?
+    /// Filament the slicer expects a waiting print to use, in grams.
+    public let filamentG: Double?
+    /// Why a waiting print may not work with the loaded spool.
+    public let warning: String?
     public let error: String
     /// Help page for the printer error code in `error`, when it names one. Older servers leave it out.
     public let errorUrl: String?
@@ -487,6 +501,21 @@ extension APIClient {
 
     public func plateCyclers() async throws -> [PlateCyclerPreset] { try await get("plate-cyclers") }
 
+    /// Record the filament spool loaded on a printer. Leave out leftG for a new, full spool, or
+    /// give it to correct what's left.
+    @discardableResult
+    public func setSpool(machine: Int, material: String, diameter: Double, weightG: Double, leftG: Double? = nil) async throws -> Machine {
+        var body: [String: JSONValue] = ["material": .string(material), "diameter": .number(diameter), "weight_g": .number(weightG)]
+        if let leftG { body["left_g"] = .number(leftG) }
+        return try await decode(send("machines/\(machine)/spool", method: "PUT", json: body))
+    }
+
+    /// Stop tracking the spool on a printer.
+    @discardableResult
+    public func clearSpool(machine: Int) async throws -> Machine {
+        try await decode(send("machines/\(machine)/spool", method: "DELETE"))
+    }
+
     @discardableResult
     public func bedCleared(machine: Int) async throws -> Machine {
         try await decode(send("machines/\(machine)/bed-cleared", method: "POST"))
@@ -546,3 +575,14 @@ extension APIClient {
         try await get("files/\(fileId)/toolpaths/\(index)", query: [.init(name: "plate", value: String(plate))])
     }
 }
+
+/// The filament spool loaded on a printer, as recorded by whoever loaded it.
+public struct Spool: Codable, Hashable, Sendable {
+    public let material: String
+    public let diameter: Double
+    public let weightG: Double
+    public let leftG: Double
+    public let loadedAt: Date?
+}
+
+public let spoolMaterials = ["PLA", "PETG", "ABS", "ASA", "TPU", "PA", "PC", "PVA", "HIPS"]

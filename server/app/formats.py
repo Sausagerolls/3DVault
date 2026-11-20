@@ -170,8 +170,8 @@ _GCODE_META = [
 ]
 
 
-def gcode_metadata(path: Path) -> dict:
-    if file_ext(path.name) != "gcode":
+def gcode_metadata(path: Path, any_name: bool = False) -> dict:
+    if not any_name and file_ext(path.name) != "gcode":
         return {}
     size = path.stat().st_size
     chunks = []
@@ -194,6 +194,18 @@ def gcode_metadata(path: Path) -> dict:
     else:
         meta.pop("print_time_s", None)
     return meta
+
+
+_DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*([dhms])", re.I)
+_UNIT_S = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+
+
+def parse_duration(text: str | None) -> int | None:
+    """Seconds in a slicer's time, such as "1d 2h 3m 4s" or "2h 5m"."""
+    if not text:
+        return None
+    total = sum(float(n) * _UNIT_S[u.lower()] for n, u in _DURATION.findall(str(text)))
+    return int(total) or None
 
 
 # ---------------------------------------------------------------- sliced files

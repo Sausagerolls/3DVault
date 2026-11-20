@@ -17,6 +17,8 @@ public struct ModelQuery: Hashable, Sendable {
     public var flagged = false
     public var untriaged: Bool?
     public var trashed = false
+    /// Print Uploads rather than the library.
+    public var uploads = false
     public var printerId: Int?
     public var collectionId: Int?
     public var exts: [String] = []
@@ -36,6 +38,7 @@ public struct ModelQuery: Hashable, Sendable {
         if flagged { out.append(.init(name: "flagged", value: "true")) }
         if let untriaged { out.append(.init(name: "untriaged", value: String(untriaged))) }
         if trashed { out.append(.init(name: "trashed", value: "true")) }
+        if uploads { out.append(.init(name: "uploads", value: "true")) }
         if let printerId { out.append(.init(name: "printer_id", value: String(printerId))) }
         if let collectionId { out.append(.init(name: "collection_id", value: String(collectionId))) }
         if let minRating { out.append(.init(name: "min_rating", value: String(minRating))) }

@@ -81,6 +81,7 @@ def summary(m: Model, state: UserModel | None) -> dict:
         cover_has_preview=bool(pf and pf.id == m.cover_file_id),
         preview_file_id=pf.id if pf else None,
         untriaged=m.untriaged,
+        print_upload=m.print_upload,
         size_x=m.size_x,
         size_y=m.size_y,
         size_z=m.size_z,
@@ -177,6 +178,11 @@ def patch_model(model_id: int, body: ModelPatch, db: Session = Depends(get_db), 
         m.untriaged = False
     if body.untriaged is not None:
         m.untriaged = body.untriaged
+    if body.print_upload is not None and body.print_upload != m.print_upload:
+        # Added to the library from Print Uploads: it needs sorting like any new model.
+        m.print_upload = body.print_upload
+        if not m.print_upload and m.category_id is None and body.untriaged is None:
+            m.untriaged = True
     if body.tags is not None:
         m.tags = services.get_or_create_tags(db, body.tags)
     if body.printer_ids is not None:

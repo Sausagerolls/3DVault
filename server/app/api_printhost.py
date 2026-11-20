@@ -1,8 +1,8 @@
 """Lets a desktop slicer send prints to 3DVault as if each printer were an OctoPrint server.
 
 Slicers ask for a host and an API key. The host is <server>/print-host/<machine id> and the key
-is an app token from Settings. "Upload" adds the file to the library, and "Upload and Print" also
-puts it in that printer's queue. Only the calls slicers make are provided.
+is an app token from Settings. "Upload" keeps the file in Print Uploads, apart from the library,
+and "Upload and Print" also puts it in that printer's queue. Only the calls slicers make are provided.
 """
 
 import hashlib
@@ -21,9 +21,9 @@ from .auth import current_user
 from .config import settings
 from .db import get_db
 from .drivers import DRIVERS
-from .formats import is_slicer_project
+from .formats import gcode_metadata, is_slicer_project
 from .importer import commit_batch, new_batch, stage_file
-from .models import Category, File, Model, Setting, User
+from .models import File, Model, User
 from .services import add_file, refresh_model
 
 router = APIRouter(prefix="/print-host/{machine_id}/api", tags=["print host"])
@@ -75,34 +75,15 @@ def _is_sliced_project(path: Path) -> bool:
         return False
 
 
-PRINTED_CATEGORY = "Printed"
-PRINTED_SETTING = "printed_category_id"
-
-
-def printed_category(db: Session) -> int:
-    """The category prints sent from a slicer or the apps are filed in. Kept by id, so it can be
-    renamed or moved; made again at the top level if it's deleted."""
-    s = db.get(Setting, PRINTED_SETTING)
-    if s and s.value.isdigit() and db.get(Category, int(s.value)):
-        return int(s.value)
-    cat = db.query(Category).filter(Category.parent_id.is_(None), Category.name == PRINTED_CATEGORY).first()
-    if cat is None:
-        cat = Category(name=PRINTED_CATEGORY)
-        db.add(cat)
-        db.flush()
-    if s is None:
-        s = Setting(key=PRINTED_SETTING)
-        db.add(s)
-    s.value = str(cat.id)
-    db.flush()
-    return cat.id
-
-
 def _store(db: Session, tmp: Path, filename: str, stem: str, user: User) -> File:
-    """Add to this person's model of the same name, so re-slicing doesn't fill the library."""
+    """Keep in Print Uploads, apart from the library. A file re-sliced under the same name joins
+    this person's upload of that name, so re-slicing doesn't fill the list."""
     model = (
         db.query(Model)
-        .filter(Model.name == stem, Model.uploader_id == user.id, Model.deleted_at.is_(None))
+        .filter(
+            Model.name == stem, Model.uploader_id == user.id, Model.deleted_at.is_(None),
+            Model.print_upload.is_(True),
+        )
         .order_by(Model.id.desc())
         .first()
     )
@@ -115,9 +96,12 @@ def _store(db: Session, tmp: Path, filename: str, stem: str, user: User) -> File
     entries = stage_file(db, batch, tmp, filename)
     if not entries:
         raise HTTPException(415, "3DVault can't store this file")
-    # Filed as printed rather than left for sorting, since it came straight from a slicer.
-    group = {"name": stem, "file_ids": [e["id"] for e in entries], "category_id": printed_category(db)}
-    model = commit_batch(db, batch, [group], user)[0]
+    model = commit_batch(db, batch, [{"name": stem, "file_ids": [e["id"] for e in entries]}], user)[0]
+    # Nothing to sort: it isn't in the library.
+    model.print_upload = True
+    model.untriaged = False
+    model.category_id = None
+    db.commit()
     return model.files[0]
 
 
@@ -139,6 +123,10 @@ async def _receive(db: Session, machine_id: int, request: Request, user: User, q
     with open(tmp, "wb") as out:
         shutil.copyfileobj(up.file, out, 1024 * 1024)
 
+    # The slicer's time and filament estimates, read before plain G-code is wrapped for a Bambu
+    # printer, as the wrapped file is read as a 3MF.
+    header = gcode_metadata(tmp, any_name=True) if suffix in (".gcode", ".gco", ".g") else {}
+    keep = {k: v for k, v in header.items() if k in ("print_time", "filament_g", "filament_mm", "filament_m", "filament_type")}
     driver = DRIVERS.get(machine.kind)
     # Bambu printers only take a .gcode.3mf, and some slicers send them plain G-code.
     if suffix in (".gcode", ".gco", ".g") and driver and "gcode" not in driver.formats and "gcode3mf" in driver.formats:
@@ -152,6 +140,9 @@ async def _receive(db: Session, machine_id: int, request: Request, user: User, q
         raise HTTPException(400, "This 3MF isn't sliced yet. Slice it first, then send it.")
 
     f = _store(db, tmp, filename, stem, user)
+    if keep:
+        f.meta = {**keep, **(f.meta or {})}
+        db.commit()
     if not queue:
         return f, None, []
     plates = _file_print_info(db, f).get("plates") or []
@@ -164,7 +155,7 @@ async def _receive(db: Session, machine_id: int, request: Request, user: User, q
     try:
         job = create_job(JobIn(file_id=f.id, machine_id=machine.id, plate=plate), db, user)
     except HTTPException as e:
-        raise HTTPException(e.status_code, f"Saved to your library, but not queued: {e.detail}") from e
+        raise HTTPException(e.status_code, f"Saved to Print Uploads, but not queued: {e.detail}") from e
     return f, job, plates
 
 

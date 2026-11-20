@@ -26,6 +26,7 @@ struct ModelDetailView: View {
     @State private var model: ModelDetail?
     @State private var error: String?
     @State private var viewFile: Int?
+    @State private var hoveredFile: Int?
     @State private var wireframe = false
     @State private var notes = ""
     @State private var newTag = ""
@@ -171,6 +172,15 @@ struct ModelDetailView: View {
                 .buttonStyle(.borderless)
                 .disabled(readOnly)
             }
+            if m.printUpload == true && m.deletedAt == nil && !readOnly {
+                HStack {
+                    Text("In Print Uploads: sent to a printer, not in the library.").font(.callout).foregroundStyle(.blue)
+                    Spacer()
+                    Button("Add to Library") { patch(["print_upload": .bool(false)]) }.controlSize(.small)
+                }
+                .padding(8)
+                .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
             if m.untriaged && !readOnly {
                 HStack {
                     Text("New: pick a category to file it.").font(.callout).foregroundStyle(.orange)
@@ -276,6 +286,15 @@ struct ModelDetailView: View {
                 .contentShape(Rectangle())
                 .onTapGesture { if f.hasThumb || f.hasPreview { viewFile = f.id } }
                 .onDrag { state.files.dragProvider(f, modelId: m.id) }
+                .task(id: hoveredFile == f.id) {
+                    // Fetched ahead so a drop into a slicer gets a real file (see FileCache.prefetch).
+                    guard hoveredFile == f.id else { return }
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if !Task.isCancelled { _ = await state.files.prefetch(f, modelId: m.id) }
+                }
+                .onHover { h in
+                    if h { hoveredFile = f.id } else if hoveredFile == f.id { hoveredFile = nil }
+                }
                 .contextMenu {
                     Button("Open") { Task { await ModelActions.openFile(f, modelId: m.id, state: state) } }
                     ForEach(Slicer.installed) { s in
