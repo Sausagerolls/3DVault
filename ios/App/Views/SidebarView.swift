@@ -62,6 +62,7 @@ struct SidebarView: View {
                 row("Has Problems", "flag", nil).tag(LibrarySection.flagged)
                 row("Offline", "arrow.down.circle", state.pins.pinned.count).tag(LibrarySection.pinned)
                 row("Printers", "printer", nil).tag(LibrarySection.printers)
+                row("Spools", "circle.circle", nil).tag(LibrarySection.spools)
                 row("Print Uploads", "arrow.up.doc", state.stats?.uploads).tag(LibrarySection.uploads)
             }
 

@@ -275,7 +275,7 @@ export function SpoolLibrary() {
     if (code) run(() => api("/spool-settings", { method: "PUT", json: { currency: code } }).then(() => qc.invalidateQueries({ queryKey: ["spool-settings"] })));
   };
   return (
-    <section className="panel col" style={{ gap: 10, marginTop: 24 }} id="spools">
+    <section className="panel col" style={{ gap: 10 }} id="spools">
       <div className="row" style={{ gap: 8 }}>
         <h2 className="grow" style={{ margin: 0 }}>Spool library</h2>
         <label className="row dim" style={{ gap: 4, fontSize: 13 }}>

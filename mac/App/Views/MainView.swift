@@ -76,7 +76,7 @@ struct MainView: View {
         q.printerId = printerId
         q.tags = tagFilter
         switch section ?? .all {
-        case .all, .pinned, .printers: break
+        case .all, .pinned, .printers, .spools: break
         case .untriaged: q.untriaged = true
         case .uploads: q.uploads = true
         case .favourites: q.favourite = true
@@ -100,6 +100,11 @@ struct MainView: View {
                     PrintersView { selection = [$0] }
                 }
                 .navigationSplitViewColumnWidth(min: 380, ideal: 720)
+            } else if section == .spools {
+                NavigationStack {
+                    SpoolLibraryView()
+                }
+                .navigationSplitViewColumnWidth(min: 380, ideal: 720)
             } else {
                 LibraryGrid(library: library, selection: $selection, cardSize: cardSize, trashed: section == .trash)
                     .navigationSplitViewColumnWidth(min: 380, ideal: 720)
@@ -117,11 +122,13 @@ struct MainView: View {
             // Testing: VAULT_TEST_MODEL=<id> opens that model once the library has loaded, and
             // VAULT_TEST_SNAPSHOT=<seconds> then lists the window numbers in the app's temporary
             // folder for screencapture, and quits a little later.
-            // VAULT_TEST_SECTION=printers opens the Printers screen instead of a model.
+            // VAULT_TEST_SECTION=printers or spools opens that screen instead of a model.
             let env = ProcessInfo.processInfo.environment
             try? await Task.sleep(for: .seconds(2))
             if env["VAULT_TEST_SECTION"] == "printers" {
                 section = .printers
+            } else if env["VAULT_TEST_SECTION"] == "spools" {
+                section = .spools
             } else if let id = env["VAULT_TEST_MODEL"].flatMap(Int.init) {
                 selection = [id]
             }
@@ -178,6 +185,7 @@ struct MainView: View {
         case .trash: "Trash"
         case .pinned: "On this Mac"
         case .printers: "Printers"
+        case .spools: "Spools"
         case .category(let id): state.categories.first { $0.id == id }?.name ?? "Category"
         case .collection(let id): state.collections.first { $0.id == id }?.name ?? "Collection"
         case .tag(let name): "#\(name)"

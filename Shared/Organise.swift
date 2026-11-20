@@ -9,6 +9,8 @@ enum LibrarySection: Hashable {
     case all, untriaged, favourites, flagged, trash, pinned, printers
     /// Prints sent to a printer from a slicer or the apps, kept apart from the library.
     case uploads
+    /// The spool library.
+    case spools
     case category(Int)
     case collection(Int)
     case tag(String)

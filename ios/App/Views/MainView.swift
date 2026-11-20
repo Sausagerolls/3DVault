@@ -79,6 +79,8 @@ struct MainView: View {
                 Group {
                     if shown == .printers {
                         PrintersView { path = [$0] }
+                    } else if shown == .spools {
+                        SpoolLibraryView()
                     } else {
                         LibraryView(section: shown, library: library, opened: path.last) { path = [$0] }
                     }

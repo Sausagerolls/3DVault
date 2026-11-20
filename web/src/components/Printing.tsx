@@ -17,7 +17,7 @@ import {
 } from "../api";
 import { useUser } from "../App";
 import { Modal, useToast } from "./ui";
-import { LoadedSpool, SpoolLibrary, money } from "./Spools";
+import { LoadedSpool, money } from "./Spools";
 
 const BASE = "/api/v1";
 
@@ -76,6 +76,7 @@ export function PrintersPage() {
     <div className="page narrow">
       <div className="row" style={{ marginBottom: 16 }}>
         <h1 className="grow">Printers</h1>
+        <Link className="btn" to="/spools">Spool library</Link>
         {user.role === "admin" && <Link className="btn" to="/settings">Manage printers</Link>}
       </div>
       {machines.data && !machines.data.length && (
@@ -86,7 +87,6 @@ export function PrintersPage() {
       <div className="col" style={{ gap: 16 }}>
         {machines.data?.map((m) => <PrinterCard key={m.id} m={m} />)}
       </div>
-      <SpoolLibrary />
     </div>
   );
 }

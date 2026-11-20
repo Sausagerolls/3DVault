@@ -132,6 +132,7 @@ struct SpoolLibraryView: View {
                 }
             } footer: {
                 Text("Load a spool on a printer from its card. Each print 3DVault runs takes the filament its slicer expected off the loaded spool, and records what it cost. Prints started from the printer's screen aren't counted, so correct what's left now and then.")
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .overlay {

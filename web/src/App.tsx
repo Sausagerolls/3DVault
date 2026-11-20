@@ -1,3 +1,4 @@
+import { SpoolLibrary } from "./components/Spools";
 import { Suspense, createContext, lazy, useContext, useEffect, useState } from "react";
 import { PrintersPage } from "./components/Printing";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -156,6 +157,10 @@ function Shell() {
             <Icon name="printer" />
             <span className="label">Printers</span>
           </NavLink>
+          <NavLink to="/spools" title="The spools you have, what's left on each and what they cost">
+            <Icon name="cube" />
+            <span className="label">Spools</span>
+          </NavLink>
           <NavLink to="/uploads" title="Prints sent to a printer from a slicer or the apps, kept apart from the library">
             <Icon name="folder" />
             <span className="label">Print Uploads</span>
@@ -183,6 +188,7 @@ function Shell() {
           <Route path="/untriaged" element={<Library preset={{ untriaged: "true" }} title="Untriaged" />} />
           <Route path="/trash" element={<Library preset={{ trashed: "true" }} title="Trash" />} />
           <Route path="/uploads" element={<Library preset={UPLOADS} title="Print Uploads" />} />
+          <Route path="/spools" element={<div className="page narrow"><SpoolLibrary /></div>} />
           <Route path="/models/:id" element={<ModelPage />} />
           <Route path="/upload" element={<Upload />} />
           <Route path="/printers" element={<PrintersPage />} />

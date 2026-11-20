@@ -47,6 +47,7 @@ struct SidebarView: View {
                     .badge(state.pins.pinned.count)
                     .tag(LibrarySection.pinned)
                 Label("Printers", systemImage: "printer").tag(LibrarySection.printers)
+                Label("Spools", systemImage: "circle.circle").tag(LibrarySection.spools)
                 Label("Print Uploads", systemImage: "arrow.up.doc")
                     .badge(state.stats?.uploads ?? 0)
                     .tag(LibrarySection.uploads)
