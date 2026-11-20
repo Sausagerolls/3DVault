@@ -13,6 +13,7 @@ and correct what's left now and then.
 import math
 import re
 import time
+import zipfile
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session, object_session
@@ -206,6 +207,48 @@ def loaded(db: Session, machine: Machine) -> Spool | None:
 ACTIVE_STATES = ("uploading", "printing", "paused")
 
 
+def _layer_profile(job: PrintJob) -> list[float] | None:
+    """Filament fed by the end of each layer of the job's G-code (see
+    toolpaths.extrusion_by_layer), cached beside the toolpath previews."""
+    import json
+
+    from .config import settings
+    from .library import file_path
+    from .toolpaths import extrusion_by_layer, read_gcode
+
+    f = _file(job)
+    if f is None:
+        return None
+    path = file_path(f)
+    cache_dir = settings.cache_dir / "toolpaths"
+    cache = cache_dir / f"{f.id}_{job.plate}.filament.json"
+    try:
+        if cache.exists() and cache.stat().st_mtime >= path.stat().st_mtime:
+            return json.loads(cache.read_text())
+        profile = extrusion_by_layer(read_gcode(path, job.plate))
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps([round(x, 2) for x in profile]))
+        return profile
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return None
+
+
+def used_share(job: PrintJob) -> tuple[float, str]:
+    """How much of the job's filament has been used so far, in percent, and how that was worked
+    out: from the G-code, adding up each layer up to the one the printer is on, or from the
+    printer's progress when the layer or G-code isn't known."""
+    layer = job.layer
+    if layer is not None and layer >= 0:
+        profile = _layer_profile(job)
+        if profile and profile[-1] > 0 and len(profile) > 1:
+            last = len(profile) - 1
+            done_before = profile[min(max(layer - 1, 0), last)]
+            done_after = profile[min(max(layer, 0), last)]
+            # The printer is partway through its current layer: count half of it.
+            return min(max((done_before + done_after) / 2 / profile[-1] * 100, 0), 100), "layers"
+    return min(max(job.progress or 0, 0), 100), "progress"
+
+
 def _take(db: Session, job: PrintJob, spool: Spool | None, upto: float) -> None:
     """Record the filament the job used from the point the current spool went on (or the start)
     up to `upto` percent, and take it off that spool."""
@@ -244,9 +287,9 @@ def change_spool(db: Session, machine: Machine, spool_id: int | None) -> None:
     if active is not None and not (active.options or {}).get("plate_swap_job"):
         if "spool_from" not in (active.options or {}) and machine.spool_id is None:
             # No spool was recorded before: the new one only gives what's left of the print.
-            active.options = {**(active.options or {}), "spool_from": min(max(active.progress or 0, 0), 100)}
+            active.options = {**(active.options or {}), "spool_from": used_share(active)[0]}
         else:
-            _take(db, active, loaded(db, machine), active.progress or 0)
+            _take(db, active, loaded(db, machine), used_share(active)[0])
     machine.spool_id = spool_id
     machine.spool_loaded_at = utcnow() if spool_id else None
 
@@ -261,7 +304,7 @@ def use_filament(db: Session, machine: Machine, job: PrintJob, outcome: str) -> 
         # Loaded partway through before 3DVault noted how far the print had got: the share it
         # gave isn't known, so only the print's filament is recorded.
         spool = None
-    _take(db, job, spool, 100 if outcome == "finished" else (job.progress or 0))
+    _take(db, job, spool, 100 if outcome == "finished" else used_share(job)[0])
 
 
 def job_costs(db: Session, job: PrintJob, spool: Spool | None) -> dict:

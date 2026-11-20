@@ -111,6 +111,50 @@ def parse(text: str) -> dict:
     }
 
 
+def extrusion_by_layer(text: str) -> list[float]:
+    """Filament fed in by the end of each layer, in mm: item 0 is what's fed before the first
+    layer (priming and purge lines), item n what's been fed once n layers are done, and the last
+    item the whole print. Retractions are netted off, so this is filament used, not pushed."""
+    done: list[float] = []
+    total = 0.0
+    e_abs = 0.0
+    relative_e = False
+    for line in text.splitlines():
+        if not line:
+            continue
+        c = line[0]
+        if c == ";":
+            if line.startswith("; CHANGE_LAYER") or line.startswith(";LAYER_CHANGE"):
+                done.append(total)
+            continue
+        if c == "M":
+            if line.startswith("M83"):
+                relative_e = True
+            elif line.startswith("M82"):
+                relative_e = False
+            continue
+        if c != "G" or "E" not in line:
+            continue
+        cmd = line.split(";", 1)[0]
+        if cmd.startswith("G92"):
+            for k, v in _WORD.findall(cmd):
+                if k == "E":
+                    e_abs = float(v)
+            continue
+        if not (cmd.startswith("G1") or cmd.startswith("G0") or cmd.startswith("G2") or cmd.startswith("G3")):
+            continue
+        for k, v in _WORD.findall(cmd):
+            if k == "E":
+                ev = float(v)
+                if relative_e:
+                    total += ev
+                else:
+                    total += ev - e_abs
+                    e_abs = ev
+    done.append(total)
+    return done
+
+
 def load(file_id: int, path: Path, plate: int) -> dict:
     cache = _cache_path(file_id, plate)
     if cache.exists() and cache.stat().st_mtime >= path.stat().st_mtime:
