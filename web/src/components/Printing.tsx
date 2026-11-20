@@ -17,6 +17,7 @@ import {
 } from "../api";
 import { useUser } from "../App";
 import { Modal, useToast } from "./ui";
+import { LoadedSpool, SpoolLibrary, money } from "./Spools";
 
 const BASE = "/api/v1";
 
@@ -85,6 +86,7 @@ export function PrintersPage() {
       <div className="col" style={{ gap: 16 }}>
         {machines.data?.map((m) => <PrinterCard key={m.id} m={m} />)}
       </div>
+      <SpoolLibrary />
     </div>
   );
 }
@@ -181,6 +183,11 @@ function PrinterCard({ m }: { m: Machine }) {
             <span className="spacer" />
             {busy && duration(s.remaining_s) && <span>{duration(s.remaining_s)} left</span>}
           </div>
+          {(!!job.filament_g || job.cost != null) && (
+            <div className="dim" style={{ fontSize: 13 }}>
+              {[job.filament_g ? `${Math.round(job.filament_g)} g of filament` : null, job.cost != null ? `costs about ${money(job.cost, job.currency)}` : null].filter(Boolean).join(" · ")}
+            </div>
+          )}
           {s.state === "printing" && !!s.remaining_s && s.remaining_s > 0 && (
             <div className="dim" style={{ fontSize: 13, textAlign: "right" }}>Done about {finishTime(s.remaining_s)}</div>
           )}
@@ -198,7 +205,7 @@ function PrinterCard({ m }: { m: Machine }) {
       )}
       <PrinterAlerts alerts={s.alerts} />
       {m.plate_cycler && <CyclerPlates m={m} />}
-      <SpoolRow m={m} />
+      <LoadedSpool m={m} />
       {m.needs_clear && (
         <div className="row" style={{ gap: 8 }}>
           <span className="grow" style={{ color: "#d9822b" }}>
@@ -213,7 +220,7 @@ function PrinterCard({ m }: { m: Machine }) {
       )}
       <div className="row" style={{ gap: 8 }}>
         <button className="small ghost" onClick={() => setShowQueue(!showQueue)}>
-          {m.queued ? `${m.queued} waiting in queue${m.queue_s ? ` · ${m.queue_unknown ? "at least " : ""}${duration(m.queue_s)}` : ""}` : "Queue and history"} {showQueue ? "▾" : "▸"}
+          {m.queued ? `${m.queued} waiting in queue${m.queue_s ? ` · ${m.queue_unknown ? "at least " : ""}${duration(m.queue_s)}` : ""}${m.queue_cost ? ` · ${money(m.queue_cost, m.currency)}` : ""}` : "Queue and history"} {showQueue ? "▾" : "▸"}
         </button>
         <span className="spacer" />
         <span className="dim queue-hint" style={{ fontSize: 12 }}>G-code or sliced 3MF, or drop a file here</span>
@@ -358,92 +365,6 @@ function CyclerPlates({ m }: { m: Machine }) {
   );
 }
 
-const MATERIALS = ["PLA", "PETG", "ABS", "ASA", "TPU", "PA", "PC", "PVA", "HIPS"];
-
-/** The filament spool loaded on the printer: record a new one, or correct what's left. */
-function SpoolRow({ m }: { m: Machine }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const s = m.spool;
-  const [editing, setEditing] = useState<"new" | "left" | null>(null);
-  const [material, setMaterial] = useState("PLA");
-  const [diameter, setDiameter] = useState(1.75);
-  const [weight, setWeight] = useState("1000");
-  const [left, setLeft] = useState("");
-  const open = (mode: "new" | "left") => {
-    setMaterial(s?.material || m.installed_filament.split(" ")[0] || "PLA");
-    setDiameter(s?.diameter ?? 1.75);
-    setWeight(String(s?.weight_g ?? 1000));
-    setLeft(s ? String(Math.round(s.left_g)) : "");
-    setEditing(mode);
-  };
-  const send = async (op: () => Promise<unknown>) => {
-    try {
-      await op();
-      setEditing(null);
-      qc.invalidateQueries({ queryKey: ["machines"] });
-      qc.invalidateQueries({ queryKey: ["jobs"] });
-    } catch (e) {
-      toast((e as Error).message, true);
-    }
-  };
-  const save = () =>
-    send(() =>
-      api(`/machines/${m.id}/spool`, {
-        method: "PUT",
-        json: { material, diameter, weight_g: Number(weight), ...(editing === "left" ? { left_g: Number(left) } : {}) },
-      }),
-    );
-  if (editing) {
-    return (
-      <div className="col" style={{ gap: 6 }}>
-        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-          <input list="spool-materials" value={material} onChange={(e) => setMaterial(e.target.value)} placeholder="Material" style={{ width: 110 }} aria-label="Material" />
-          <datalist id="spool-materials">{MATERIALS.map((x) => <option key={x} value={x} />)}</datalist>
-          <select value={diameter} onChange={(e) => setDiameter(Number(e.target.value))} aria-label="Diameter">
-            <option value={1.75}>1.75 mm</option>
-            <option value={2.85}>2.85 mm</option>
-          </select>
-          <label className="row" style={{ gap: 4 }}>
-            <input type="number" min={1} value={weight} onChange={(e) => setWeight(e.target.value)} style={{ width: 80 }} aria-label="Filament on a full spool, in grams" />
-            <span className="dim">g spool</span>
-          </label>
-          {editing === "left" && (
-            <label className="row" style={{ gap: 4 }}>
-              <input type="number" min={0} value={left} onChange={(e) => setLeft(e.target.value)} style={{ width: 80 }} aria-label="Filament left, in grams" />
-              <span className="dim">g left</span>
-            </label>
-          )}
-        </div>
-        <div className="row" style={{ gap: 6 }}>
-          <button className="small primary" onClick={save}>{editing === "new" ? "Load spool" : "Save"}</button>
-          <button className="small ghost" onClick={() => setEditing(null)}>Cancel</button>
-          {editing === "new" && <span className="dim" style={{ fontSize: 12 }}>Use the filament weight on the label, not counting the spool.</span>}
-        </div>
-      </div>
-    );
-  }
-  if (!s) {
-    return (
-      <div className="row" style={{ gap: 8 }}>
-        <span className="grow dim">No spool recorded</span>
-        <button className="small" onClick={() => open("new")} title="Record the filament spool you've loaded, so the queue can warn when a print won't fit">New spool loaded…</button>
-      </div>
-    );
-  }
-  const low = s.left_g < s.weight_g * 0.1;
-  return (
-    <div className="row" style={{ gap: 8 }}>
-      <span className="grow" style={{ color: low ? "#d9822b" : undefined }}>
-        {s.material} {s.diameter} mm: about {Math.round(s.left_g)} g of {Math.round(s.weight_g)} g left
-        {!!m.queue_warnings && <span style={{ color: "#d9822b" }}> · {m.queue_warnings} waiting {m.queue_warnings === 1 ? "print needs" : "prints need"} a look</span>}
-      </span>
-      <button className="small" onClick={() => open("left")} title="Correct what's left, after weighing the spool">Edit</button>
-      <button className="small" onClick={() => open("new")}>New spool…</button>
-    </div>
-  );
-}
-
 /** A camera to watch: the printer's own, or a network camera added to it. */
 type Feed = { key: string; name: string; src: (t: number) => string; interval: number; printer: boolean };
 
@@ -552,7 +473,12 @@ export function JobList({ machineId, modelId }: { machineId?: number; modelId?: 
             {!unknown && <> · done about {finishTime(known)}</>}
           </>
         )}
-        {unknown > 0 && <> · {unknown === waiting.length ? "no time estimates in these files" : `${unknown} without a time estimate`}</>}
+        {unknown > 0 && <> · {unknown === waiting.length ? "no time estimates for these prints" : `${unknown} without a time estimate`}</>}
+        {(() => {
+          const g = waiting.reduce((t, j) => t + (j.filament_g ?? 0), 0);
+          const c = waiting.reduce((t, j) => t + (j.cost ?? 0), 0);
+          return g > 0 ? <> · {Math.round(g)} g{c > 0 ? ` · about ${money(c, waiting[0]?.currency)}` : ""}</> : null;
+        })()}
       </p>
     )}
     <table className="list">
@@ -590,8 +516,13 @@ export function JobList({ machineId, modelId }: { machineId?: number; modelId?: 
                 )}
               </td>
               <td className="dim" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
-                {j.state === "queued" && j.estimate_s ? <strong style={{ marginRight: 6 }}>{duration(j.estimate_s)}</strong> : null}
-                {j.state === "queued" && j.filament_g ? <span style={{ marginRight: 6 }}>{Math.round(j.filament_g)} g</span> : null}
+                {j.state === "queued" && j.estimate_s ? (
+                  <strong style={{ marginRight: 6 }} title={j.estimate_source === "guess" ? "Guessed from this printer's past prints and the filament this one needs" : j.estimate_source === "file name" ? "From the time in the file name" : "The slicer's estimate"}>
+                    {j.estimate_source === "guess" ? "~" : ""}{duration(j.estimate_s)}
+                  </strong>
+                ) : null}
+                {j.filament_g ? <span style={{ marginRight: 6 }}>{Math.round(j.filament_g)} g</span> : null}
+                {j.cost != null ? <span style={{ marginRight: 6 }}>{money(j.cost, j.currency)}</span> : null}
                 {[j.external ? "Started outside 3DVault" : j.user, new Date(j.finished_at ?? j.created_at).toLocaleString()].filter(Boolean).join(" · ")}
               </td>
               <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>

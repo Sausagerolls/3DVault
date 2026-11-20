@@ -225,6 +225,29 @@ class Rule(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class Spool(Base):
+    """A spool of filament in the spool library. left_g goes down as prints use it."""
+
+    __tablename__ = "spools"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    brand: Mapped[str] = mapped_column(String(128), default="")
+    material: Mapped[str] = mapped_column(String(64), default="PLA")
+    # The maker's name for the filament or colour, such as "Basic" or "Galaxy Black".
+    name: Mapped[str] = mapped_column(String(128), default="")
+    colour: Mapped[str] = mapped_column(String(9), default="")
+    diameter: Mapped[float] = mapped_column(Float, default=1.75)
+    # Filament on a full spool, and what's left, not counting the spool itself.
+    weight_g: Mapped[float] = mapped_column(Float, default=1000)
+    left_g: Mapped[float] = mapped_column(Float, default=1000)
+    # The empty spool's weight, so a weighed spool can be turned into filament left.
+    empty_weight_g: Mapped[float] = mapped_column(Float, default=0)
+    price: Mapped[float] = mapped_column(Float, default=0)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # Set once the spool is used up or put away for good. Kept for its print history.
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Setting(Base):
     __tablename__ = "settings"
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -286,12 +309,8 @@ class Machine(Base):
     cycler_left: Mapped[int] = mapped_column(Integer, default=0)
     # A print finished on the plate, so the cycler swaps it before the next print starts.
     swap_pending: Mapped[bool] = mapped_column(Boolean, default=False)
-    # The filament spool loaded now, as recorded by whoever loaded it. spool_left_g goes down by
-    # each print's slicer estimate as 3DVault's prints end. No spool is recorded while weight is 0.
-    spool_material: Mapped[str] = mapped_column(String(64), default="")
-    spool_diameter: Mapped[float] = mapped_column(Float, default=1.75)
-    spool_weight_g: Mapped[float] = mapped_column(Float, default=0)
-    spool_left_g: Mapped[float] = mapped_column(Float, default=0)
+    # The spool loaded on the printer. Each print 3DVault runs takes its filament off it.
+    spool_id: Mapped[int | None] = mapped_column(ForeignKey("spools.id", ondelete="SET NULL"), nullable=True)
     spool_loaded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     printer: Mapped[Printer | None] = relationship()
@@ -342,6 +361,10 @@ class PrintJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Filament the print used, the spool it came from and what that cost, kept when it ends.
+    filament_g: Mapped[float | None] = mapped_column(Float, nullable=True)
+    spool_id: Mapped[int | None] = mapped_column(ForeignKey("spools.id", ondelete="SET NULL"), nullable=True)
+    cost: Mapped[float | None] = mapped_column(Float, nullable=True)
     machine: Mapped[Machine] = relationship()
     user: Mapped[User | None] = relationship()
 

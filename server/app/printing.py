@@ -265,7 +265,7 @@ class PrintManager:
                 notify.job_event(job, outcome)
             return
         if machine:
-            spools.use_filament(machine, job, outcome)
+            spools.use_filament(db, machine, job, outcome)
         if machine and outcome in ("finished", "failed", "cancelled") and job.started_at:
             machine.needs_clear = True
             # Only a finished print is swapped away; a failed one may have left a mess to check.

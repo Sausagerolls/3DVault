@@ -95,6 +95,7 @@ struct CameraFullScreenView: View {
                 ProgressView(value: min(max(progress, 0), 100), total: 100).tint(.orange)
                 HStack(spacing: 14) {
                     if let l = s.layer, let t = s.totalLayers { Text("Layer \(l) of \(t)") }
+                    if let usage = jobUsage(job) { Text(usage) }
                     Spacer()
                     if s.state == "printing", let r = s.remainingS, r > 0 {
                         if let left = formatDuration(r) { Text("\(left) left") }

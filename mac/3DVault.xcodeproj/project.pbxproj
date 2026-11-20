@@ -33,6 +33,7 @@
 		A119A581D80F6FD07AC6626B /* UploadSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56300FB294D3BBFEEEB3A68 /* UploadSheet.swift */; };
 		BD8993BB673F04E12C9042EC /* ThumbnailLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2F12D9648FE4FE00AC4C0FE /* ThumbnailLoader.swift */; };
 		C113727AE028FAFE9595F5B6 /* PrinterSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBD03388C5A0507B724F9703 /* PrinterSetupView.swift */; };
+		CB6EEC1575A8AC0C7502B563 /* Spools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5400ADB624E95441C2F98834 /* Spools.swift */; };
 		D8E511509D184315771B856C /* Organise.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89BF6E89B76AE01081F9FE95 /* Organise.swift */; };
 		D98338C00A0A43D727557267 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 517E0F04A3127AB9C44666D2 /* SettingsView.swift */; };
 		E1EC429948443738202BCF3C /* PinStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A8F2E01782489CC97C87431 /* PinStore.swift */; };
@@ -49,6 +50,7 @@
 		36F60882A239D30CF25E9807 /* ModelActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelActions.swift; sourceTree = "<group>"; };
 		4EF43832446B088F7AA6881A /* Slicers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Slicers.swift; sourceTree = "<group>"; };
 		517E0F04A3127AB9C44666D2 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		5400ADB624E95441C2F98834 /* Spools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spools.swift; sourceTree = "<group>"; };
 		547062E04A92782CBF7EDA64 /* CameraFullScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraFullScreen.swift; sourceTree = "<group>"; };
 		5819E11BEB735253FD30E3E6 /* LibraryGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryGrid.swift; sourceTree = "<group>"; };
 		625C28C9E7D38698D65B3B33 /* 3DVault.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = 3DVault.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -159,6 +161,7 @@
 				EBD03388C5A0507B724F9703 /* PrinterSetupView.swift */,
 				6FC6A2F4D267CACD1FAC64A4 /* PrintersView.swift */,
 				94A9D06383CC62E82A0CB9DF /* PrintSheet.swift */,
+				5400ADB624E95441C2F98834 /* Spools.swift */,
 			);
 			path = Printing;
 			sourceTree = "<group>";
@@ -300,6 +303,7 @@
 				D98338C00A0A43D727557267 /* SettingsView.swift in Sources */,
 				48BA9D25782E21B49568A866 /* SidebarView.swift in Sources */,
 				80815EEE45F2318E9D0203AF /* Slicers.swift in Sources */,
+				CB6EEC1575A8AC0C7502B563 /* Spools.swift in Sources */,
 				BD8993BB673F04E12C9042EC /* ThumbnailLoader.swift in Sources */,
 				A119A581D80F6FD07AC6626B /* UploadSheet.swift in Sources */,
 				24F8AF416324F9F677348231 /* VaultApp.swift in Sources */,

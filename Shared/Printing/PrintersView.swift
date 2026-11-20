@@ -10,6 +10,7 @@ struct PrintersView: View {
     @State private var loaded = false
     @State private var error: String?
     @State private var showSetup = false
+    @State private var showSpools = false
     #if DEBUG
     @State private var testCamera: Int?
     #endif
@@ -19,12 +20,17 @@ struct PrintersView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
-                if isAdmin && !machines.isEmpty {
+                if !machines.isEmpty {
                     HStack {
                         Spacer()
-                        Button { showSetup = true } label: { Label("Manage Printers", systemImage: "gearshape") }
+                        Button { showSpools = true } label: { Label("Spool Library", systemImage: "circle.circle") }
                             .buttonStyle(.bordered)
-                            .help("Pair printers and change their settings")
+                            .help("The spools you have, what's left on each and what they cost")
+                        if isAdmin {
+                            Button { showSetup = true } label: { Label("Manage Printers", systemImage: "gearshape") }
+                                .buttonStyle(.bordered)
+                                .help("Pair printers and change their settings")
+                        }
                     }
                 }
                 ForEach(machines) { m in
@@ -51,6 +57,17 @@ struct PrintersView: View {
             }
         }
         .navigationTitle("Printers")
+        .sheet(isPresented: $showSpools, onDismiss: { Task { await refresh() } }) {
+            NavigationStack {
+                SpoolLibraryView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showSpools = false } }
+                    }
+            }
+            #if os(macOS)
+            .frame(minWidth: 560, idealWidth: 640, minHeight: 460, idealHeight: 640, maxHeight: 760)
+            #endif
+        }
         .sheet(isPresented: $showSetup, onDismiss: { Task { await refresh() } }) {
             NavigationStack {
                 PrinterSetupView()
@@ -179,11 +196,14 @@ private struct PrinterCard: View {
                             if let r = formatDuration(s.remainingS), s.isBusy { Text("\(r) left") }
                         }
                         .font(.caption).foregroundStyle(.secondary)
-                        if s.state == "printing", let r = s.remainingS, r > 0 {
-                            Text("Done about \(formatFinishTime(.now.addingTimeInterval(TimeInterval(r))))")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        HStack {
+                            if let usage = jobUsage(job) { Text(usage) }
+                            Spacer()
+                            if s.state == "printing", let r = s.remainingS, r > 0 {
+                                Text("Done about \(formatFinishTime(.now.addingTimeInterval(TimeInterval(r))))")
+                            }
                         }
+                        .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .buttonStyle(.plain)
@@ -213,7 +233,7 @@ private struct PrinterCard: View {
             if machine.plateCycler == true {
                 CyclerPlatesRow(machine: machine)
             }
-            SpoolRow(machine: machine)
+            LoadedSpoolRow(machine: machine)
 
             if machine.needsClear {
                 HStack {
@@ -560,137 +580,6 @@ private struct CyclerPlatesRow: View {
     }
 }
 
-/// The filament spool on the printer's card, with what's left and a way to record a new one.
-private struct SpoolRow: View {
-    let machine: Machine
-    @State private var editing: SpoolSheet.Mode?
-
-    var body: some View {
-        HStack {
-            if let s = machine.spool {
-                let low = s.leftG < s.weightG * 0.1
-                VStack(alignment: .leading, spacing: 2) {
-                    Label("\(s.material) \(s.diameter.formatted()) mm: about \(Int(s.leftG)) g of \(Int(s.weightG)) g left", systemImage: "circle.circle")
-                        .font(.callout)
-                        .foregroundStyle(low ? Color.orange : Color.primary)
-                    if let n = machine.queueWarnings, n > 0 {
-                        Text("\(n) waiting \(n == 1 ? "print needs" : "prints need") a look")
-                            .font(.caption).foregroundStyle(.orange)
-                    }
-                }
-                Spacer()
-                Menu("Spool") {
-                    Button { editing = .new } label: { Label("New Spool Loaded…", systemImage: "plus.circle") }
-                    Button { editing = .left } label: { Label("Correct What's Left…", systemImage: "scalemass") }
-                }
-                .fixedSize()
-                .controlSize(.small)
-            } else {
-                Label("No spool recorded", systemImage: "circle.circle").font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Button("New Spool…") { editing = .new }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .help("Record the filament spool you've loaded, so the queue can warn when a print won't fit")
-            }
-        }
-        .sheet(item: $editing) { mode in SpoolSheet(machine: machine, mode: mode) }
-    }
-}
-
-/// Record a newly loaded spool, or correct what's left on the one loaded.
-struct SpoolSheet: View {
-    enum Mode: String, Identifiable { case new, left; var id: String { rawValue } }
-    @Environment(AppState.self) private var state
-    @Environment(\.dismiss) private var dismiss
-    let machine: Machine
-    let mode: Mode
-    @State private var material = "PLA"
-    @State private var diameter = 1.75
-    @State private var weight = 1000.0
-    @State private var left = 0.0
-    @State private var saving = false
-    @State private var error: String?
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Material", text: $material)
-                    Picker("Common materials", selection: $material) {
-                        ForEach(spoolMaterials, id: \.self) { Text($0).tag($0) }
-                        if !spoolMaterials.contains(material) { Text(material.isEmpty ? "Other" : material).tag(material) }
-                    }
-                    Picker("Diameter", selection: $diameter) {
-                        Text("1.75 mm").tag(1.75)
-                        Text("2.85 mm").tag(2.85)
-                    }
-                    TextField("Filament on a full spool (g)", value: $weight, format: .number)
-                    #if os(iOS)
-                        .keyboardType(.decimalPad)
-                    #endif
-                    if mode == .left {
-                        TextField("Filament left (g)", value: $left, format: .number)
-                        #if os(iOS)
-                            .keyboardType(.decimalPad)
-                        #endif
-                    }
-                } footer: {
-                    Text(mode == .new
-                         ? "Use the filament weight on the label, not counting the spool itself. Each print 3DVault runs takes off what its slicer expected it to use."
-                         : "Weigh the spool and take off the empty spool's weight. Prints started outside 3DVault aren't counted, so correct it now and then.")
-                }
-                if let error {
-                    Text(error).foregroundStyle(.red)
-                }
-                if mode == .left {
-                    Section {
-                        Button("Spool Taken Off", role: .destructive) { run { try await $0.clearSpool(machine: machine.id) } }
-                    }
-                }
-            }
-            .formStyle(.grouped)
-            .navigationTitle(mode == .new ? "New Spool" : "Spool")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(mode == .new ? "Load" : "Save") {
-                        let (m, d, w, l) = (material.trimmingCharacters(in: .whitespaces), diameter, weight, mode == .left ? left : nil)
-                        run { try await $0.setSpool(machine: machine.id, material: m, diameter: d, weightG: w, leftG: l) }
-                    }
-                    .disabled(saving || material.trimmingCharacters(in: .whitespaces).isEmpty || weight <= 0)
-                }
-            }
-        }
-        #if os(macOS)
-        .frame(minWidth: 380, minHeight: 320)
-        #endif
-        .onAppear {
-            let s = machine.spool
-            material = s?.material ?? machine.installedFilament?.split(separator: " ").first.map(String.init) ?? "PLA"
-            if material.isEmpty { material = "PLA" }
-            diameter = s?.diameter ?? 1.75
-            weight = s?.weightG ?? 1000
-            left = (s?.leftG ?? weight).rounded()
-        }
-    }
-
-    private func run(_ op: @escaping (APIClient) async throws -> Machine) {
-        guard let client = state.client else { return }
-        saving = true
-        Task {
-            defer { saving = false }
-            do {
-                _ = try await op(client)
-                state.changed()
-                dismiss()
-            } catch {
-                self.error = error.localizedDescription
-            }
-        }
-    }
-}
-
 /// The printer's cameras on its card, with a switch between them when there's more than one.
 private struct PrinterCameras: View {
     let machine: Machine
@@ -829,8 +718,12 @@ struct PrintQueueView: View {
         let known = waiting.reduce(0) { $0 + ($1.estimateS ?? 0) } + (running?.remainingS ?? 0)
         let unknown = waiting.filter { ($0.estimateS ?? 0) == 0 }.count
         guard known > 0, let total = formatDuration(known) else { return nil }
-        if unknown > 0 { return "At least \(total)" }
-        return "\(total) · done about \(formatFinishTime(.now.addingTimeInterval(TimeInterval(known))))"
+        let grams = waiting.reduce(0) { $0 + ($1.filamentG ?? 0) }
+        let cost = waiting.reduce(0) { $0 + ($1.cost ?? 0) }
+        var parts = [unknown > 0 ? "At least \(total)" : "\(total) · done about \(formatFinishTime(.now.addingTimeInterval(TimeInterval(known))))"]
+        if grams > 0 { parts.append("\(Int(grams.rounded())) g") }
+        if cost > 0, let c = formatMoney(cost, waiting.first?.currency) { parts.append(c) }
+        return parts.joined(separator: " · ")
     }
 
     private var isMac: Bool {
@@ -939,9 +832,13 @@ struct JobRow: View {
                 Text([showMachine ? job.machineName : nil, job.external == true ? "Started outside 3DVault" : job.user, (job.finishedAt ?? job.createdAt).formatted(date: .abbreviated, time: .shortened)]
                     .compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
+                if job.state != "queued", let usage = jobUsage(job) {
+                    Text(usage).font(.caption).foregroundStyle(.secondary)
+                }
                 if job.state == "queued" {
-                    Text([formatDuration(job.estimateS.flatMap { $0 > 0 ? $0 : nil }).map { "Takes about \($0)" } ?? "No time estimate in the file",
-                          job.filamentG.flatMap { $0 > 0 ? "\(Int($0.rounded())) g" : nil }].compactMap { $0 }.joined(separator: " · "))
+                    Text([formatDuration(job.estimateS.flatMap { $0 > 0 ? $0 : nil }).map { job.estimateSource == "guess" ? "Takes roughly \($0) (guessed from past prints)" : "Takes about \($0)" } ?? "No time estimate",
+                          job.filamentG.flatMap { $0 > 0 ? "\(Int($0.rounded())) g" : nil },
+                          formatMoney(job.cost, job.currency)].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary)
                     if let warning = job.warning, !warning.isEmpty {
                         Label(warning, systemImage: "exclamationmark.triangle.fill")
@@ -961,4 +858,10 @@ struct JobRow: View {
         }
         .contentShape(Rectangle())
     }
+}
+
+/// Filament a print uses or used, and what it costs, such as "120 g · £2.40".
+func jobUsage(_ job: PrintJob) -> String? {
+    let parts = [job.filamentG.flatMap { $0 > 0 ? "\(Int($0.rounded())) g" : nil }, formatMoney(job.cost, job.currency)].compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
 }

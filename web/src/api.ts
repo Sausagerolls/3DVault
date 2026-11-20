@@ -100,8 +100,12 @@ export type PrintJob = {
   remaining_s: number | null;
   /** The slicer's estimate of how long the print takes, when the file says. */
   estimate_s?: number | null;
-  /** Filament the slicer expects a waiting print to use, in grams. */
+  /** Where estimate_s came from: the slicer, the file name, or a guess from past prints. */
+  estimate_source?: "slicer" | "file name" | "guess" | "";
+  /** Filament a print should use (waiting or printing) or used (ended), in grams, and its cost. */
   filament_g?: number | null;
+  cost?: number | null;
+  currency?: string;
   /** Why a waiting print may not work with the loaded spool. */
   warning?: string;
   error: string;
@@ -141,12 +145,37 @@ export type Machine = {
   /** Slicer estimates of the waiting prints added up, and how many had none. Older servers leave them out. */
   queue_s?: number;
   queue_unknown?: number;
-  /** The filament spool recorded as loaded, if any. Older servers leave it out. */
+  /** The spool loaded from the spool library, if any. Older servers leave it out. */
   spool?: Spool | null;
+  currency?: string;
+  /** Filament and cost the waiting prints need from the loaded spool. */
+  queue_g?: number;
+  queue_cost?: number | null;
   /** Waiting prints that may not fit on the spool or were sliced for another material. */
   queue_warnings?: number;
 };
-export type Spool = { material: string; diameter: number; weight_g: number; left_g: number; loaded_at: string | null };
+/** A spool in the spool library. */
+export type Spool = {
+  id: number;
+  brand: string;
+  material: string;
+  name: string;
+  colour: string;
+  diameter: number;
+  weight_g: number;
+  left_g: number;
+  empty_weight_g: number;
+  price: number;
+  cost_per_kg: number | null;
+  currency: string;
+  notes: string;
+  created_at: string;
+  finished_at: string | null;
+  machine_id: number | null;
+  machine_name: string | null;
+  prints: number;
+  spent: number;
+};
 export type MachineCamera = { id: number; name: string; fps: number; height: number };
 /** A network camera's settings, as admins edit them. */
 export type CameraConfig = MachineCamera & { machine_id: number; url: string; username: string; has_password: boolean; enabled: boolean };

@@ -86,8 +86,13 @@ public struct Machine: Codable, Hashable, Identifiable, Sendable {
     /// Older servers leave them out.
     public let queueS: Int?
     public let queueUnknown: Int?
-    /// The filament spool recorded as loaded, if any.
+    /// The spool loaded from the spool library, if any.
     public let spool: Spool?
+    /// Currency of spool prices and print costs, such as "GBP".
+    public let currency: String?
+    /// Filament and cost the waiting prints need from the loaded spool.
+    public let queueG: Double?
+    public let queueCost: Double?
     /// Waiting prints that may not fit on the spool or were sliced for another material.
     public let queueWarnings: Int?
 }
@@ -275,8 +280,12 @@ public struct PrintJob: Codable, Hashable, Identifiable, Sendable {
     public let remainingS: Int?
     /// The slicer's estimate of how long the print takes, when the file says.
     public let estimateS: Int?
-    /// Filament the slicer expects a waiting print to use, in grams.
+    /// Where estimateS came from: "slicer", "file name" or "guess" (from past prints).
+    public let estimateSource: String?
+    /// Filament a print should use (waiting or printing) or used (ended), in grams, and its cost.
     public let filamentG: Double?
+    public let cost: Double?
+    public let currency: String?
     /// Why a waiting print may not work with the loaded spool.
     public let warning: String?
     public let error: String
@@ -501,19 +510,42 @@ extension APIClient {
 
     public func plateCyclers() async throws -> [PlateCyclerPreset] { try await get("plate-cyclers") }
 
-    /// Record the filament spool loaded on a printer. Leave out leftG for a new, full spool, or
-    /// give it to correct what's left.
-    @discardableResult
-    public func setSpool(machine: Int, material: String, diameter: Double, weightG: Double, leftG: Double? = nil) async throws -> Machine {
-        var body: [String: JSONValue] = ["material": .string(material), "diameter": .number(diameter), "weight_g": .number(weightG)]
-        if let leftG { body["left_g"] = .number(leftG) }
-        return try await decode(send("machines/\(machine)/spool", method: "PUT", json: body))
+    /// Spools in the library: those in use, or with finished the used-up ones too.
+    public func spools(finished: Bool = false) async throws -> [Spool] {
+        try await get("spools", query: finished ? [URLQueryItem(name: "finished", value: "true")] : [])
     }
 
-    /// Stop tracking the spool on a printer.
+    /// Add a spool to the library, or save changes to one (draft.id set).
     @discardableResult
-    public func clearSpool(machine: Int) async throws -> Machine {
-        try await decode(send("machines/\(machine)/spool", method: "DELETE"))
+    public func saveSpool(_ draft: SpoolDraft, finished: Bool? = nil) async throws -> Spool {
+        var body = draft.json
+        if let finished { body["finished"] = .bool(finished) }
+        if let id = draft.id { return try await decode(send("spools/\(id)", method: "PATCH", json: body)) }
+        return try await decode(send("spools", method: "POST", json: body))
+    }
+
+    public func deleteSpool(_ id: Int) async throws { _ = try await send("spools/\(id)", method: "DELETE") }
+
+    /// Load a spool from the library on a printer, or take it off with nil.
+    @discardableResult
+    public func loadSpool(machine: Int, spool: Int?) async throws -> Machine {
+        if let spool {
+            return try await decode(send("machines/\(machine)/spool", method: "PUT", json: ["spool_id": .number(Double(spool))]))
+        }
+        return try await decode(send("machines/\(machine)/spool", method: "DELETE"))
+    }
+
+    public func spoolCurrency() async throws -> String {
+        struct Out: Decodable { let currency: String }
+        let out: Out = try await get("spool-settings")
+        return out.currency
+    }
+
+    @discardableResult
+    public func setSpoolCurrency(_ code: String) async throws -> String {
+        struct Out: Decodable { let currency: String }
+        let out: Out = try await decode(send("spool-settings", method: "PUT", json: ["currency": .string(code)]))
+        return out.currency
     }
 
     @discardableResult
@@ -576,13 +608,73 @@ extension APIClient {
     }
 }
 
-/// The filament spool loaded on a printer, as recorded by whoever loaded it.
-public struct Spool: Codable, Hashable, Sendable {
+/// A spool in the spool library.
+public struct Spool: Codable, Hashable, Identifiable, Sendable {
+    public let id: Int
+    public let brand: String
     public let material: String
+    public let name: String
+    public let colour: String
     public let diameter: Double
     public let weightG: Double
     public let leftG: Double
-    public let loadedAt: Date?
+    public let emptyWeightG: Double
+    public let price: Double
+    public let costPerKg: Double?
+    public let currency: String
+    public let notes: String
+    public let createdAt: Date
+    public let finishedAt: Date?
+    public let machineId: Int?
+    public let machineName: String?
+    public let prints: Int
+    public let spent: Double
+
+    /// "Bambu Lab Basic Blue", or the material when it has no name.
+    public var title: String { [brand, name.isEmpty ? material : name].filter { !$0.isEmpty }.joined(separator: " ") }
 }
 
-public let spoolMaterials = ["PLA", "PETG", "ABS", "ASA", "TPU", "PA", "PC", "PVA", "HIPS"]
+/// A spool being added to the library or edited.
+public struct SpoolDraft: Hashable, Sendable {
+    public var id: Int?
+    public var brand = ""
+    public var material = "PLA"
+    public var name = ""
+    public var colour = ""
+    public var diameter = 1.75
+    public var weightG = 1000.0
+    /// nil for a new spool, which starts full.
+    public var leftG: Double?
+    public var emptyWeightG = 0.0
+    public var price = 0.0
+    public var notes = ""
+
+    public init() {}
+
+    /// Edit a spool, or with copy start a new one like it.
+    public init(spool s: Spool, copy: Bool = false) {
+        id = copy ? nil : s.id
+        brand = s.brand; material = s.material; name = s.name; colour = s.colour; diameter = s.diameter
+        weightG = s.weightG; emptyWeightG = s.emptyWeightG; price = s.price
+        leftG = copy ? nil : s.leftG
+        notes = copy ? "" : s.notes
+    }
+
+    var json: [String: JSONValue] {
+        var out: [String: JSONValue] = [
+            "brand": .string(brand), "material": .string(material), "name": .string(name), "colour": .string(colour),
+            "diameter": .number(diameter), "weight_g": .number(weightG), "empty_weight_g": .number(emptyWeightG),
+            "price": .number(price), "notes": .string(notes),
+        ]
+        if let leftG { out["left_g"] = .number(leftG) }
+        return out
+    }
+}
+
+public let spoolMaterials = ["PLA", "PLA+", "PETG", "ABS", "ASA", "TPU", "PA", "PC", "PVA", "HIPS"]
+
+/// An amount in the server's currency, such as "£1.24".
+public func formatMoney(_ value: Double?, _ currency: String?) -> String? {
+    guard let value else { return nil }
+    return value.formatted(.currency(code: currency ?? "GBP"))
+}
