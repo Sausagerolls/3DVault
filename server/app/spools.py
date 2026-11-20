@@ -18,7 +18,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, object_session
 
 from .formats import parse_duration
-from .models import File, Machine, PrintJob, Setting, Spool
+from .models import File, Machine, PrintJob, Setting, Spool, SpoolUse, utcnow
 
 DIAMETERS = (1.75, 2.85)
 # Grams per cubic centimetre, for G-code that only gives the filament length.
@@ -187,9 +187,9 @@ def spool_out(db: Session, s: Spool | None, usage: dict | None = None) -> dict |
 
 def _usage(db: Session, ids: list[int]) -> dict[int, dict]:
     rows = (
-        db.query(PrintJob.spool_id, func.count(PrintJob.id), func.coalesce(func.sum(PrintJob.cost), 0))
-        .filter(PrintJob.spool_id.in_(ids))
-        .group_by(PrintJob.spool_id)
+        db.query(SpoolUse.spool_id, func.count(func.distinct(SpoolUse.job_id)), func.coalesce(func.sum(SpoolUse.cost), 0))
+        .filter(SpoolUse.spool_id.in_(ids))
+        .group_by(SpoolUse.spool_id)
     )
     return {sid: {"prints": n, "cost": c} for sid, n, c in rows}
 
@@ -203,24 +203,65 @@ def loaded(db: Session, machine: Machine) -> Spool | None:
     return db.get(Spool, machine.spool_id) if machine.spool_id else None
 
 
+ACTIVE_STATES = ("uploading", "printing", "paused")
+
+
+def _take(db: Session, job: PrintJob, spool: Spool | None, upto: float) -> None:
+    """Record the filament the job used from the point the current spool went on (or the start)
+    up to `upto` percent, and take it off that spool."""
+    opts = dict(job.options or {})
+    start = float(opts.get("spool_from", 0) or 0)
+    upto = min(max(upto, 0), 100)
+    opts["spool_from"] = upto
+    job.options = opts
+    grams, _ = job_filament(job, spool.diameter if spool else 1.75)
+    if not grams or upto <= start:
+        return
+    used = round(grams * (upto - start) / 100, 2)
+    job.filament_g = round((job.filament_g or 0) + used, 2)
+    if spool is None:
+        return
+    cpg = cost_per_g(spool)
+    cost = round(used * cpg, 4) if cpg else None
+    if cost is not None:
+        job.cost = round((job.cost or 0) + cost, 4)
+    job.spool_id = spool.id
+    spool.left_g = max((spool.left_g or 0) - used, 0)
+    db.add(SpoolUse(spool_id=spool.id, job_id=job.id, grams=used, cost=cost))
+
+
+def change_spool(db: Session, machine: Machine, spool_id: int | None) -> None:
+    """Put a different spool (or none) on a printer. A print running there has used the old
+    spool up to now and takes the rest from the new one."""
+    if machine.spool_id == spool_id:
+        return
+    active = (
+        db.query(PrintJob)
+        .filter(PrintJob.machine_id == machine.id, PrintJob.state.in_(ACTIVE_STATES), PrintJob.started_at.isnot(None))
+        .order_by(PrintJob.id)
+        .first()
+    )
+    if active is not None and not (active.options or {}).get("plate_swap_job"):
+        if "spool_from" not in (active.options or {}) and machine.spool_id is None:
+            # No spool was recorded before: the new one only gives what's left of the print.
+            active.options = {**(active.options or {}), "spool_from": min(max(active.progress or 0, 0), 100)}
+        else:
+            _take(db, active, loaded(db, machine), active.progress or 0)
+    machine.spool_id = spool_id
+    machine.spool_loaded_at = utcnow() if spool_id else None
+
+
 def use_filament(db: Session, machine: Machine, job: PrintJob, outcome: str) -> None:
-    """Record a print's filament and cost when it ends, and take it off the loaded spool."""
+    """Record a print's filament and cost when it ends, taking it off the loaded spool. Any part
+    already taken from an earlier spool (see change_spool) isn't counted again."""
     if not job.started_at or outcome not in ("finished", "failed", "cancelled"):
         return
     spool = loaded(db, machine)
-    grams, _ = job_filament(job, spool.diameter if spool else 1.75)
-    if not grams:
-        return
-    share = 1.0 if outcome == "finished" else min(max((job.progress or 0) / 100, 0), 1)
-    used = round(grams * share, 2)
-    job.filament_g = used
-    # A spool loaded partway through the print has only given the rest of it: leave it be.
-    if spool is None or (machine.spool_loaded_at and job.started_at < machine.spool_loaded_at):
-        return
-    job.spool_id = spool.id
-    cpg = cost_per_g(spool)
-    job.cost = round(used * cpg, 4) if cpg else None
-    spool.left_g = max((spool.left_g or 0) - used, 0)
+    if "spool_from" not in (job.options or {}) and machine.spool_loaded_at and machine.spool_loaded_at > job.started_at:
+        # Loaded partway through before 3DVault noted how far the print had got: the share it
+        # gave isn't known, so only the print's filament is recorded.
+        spool = None
+    _take(db, job, spool, 100 if outcome == "finished" else (job.progress or 0))
 
 
 def job_costs(db: Session, job: PrintJob, spool: Spool | None) -> dict:

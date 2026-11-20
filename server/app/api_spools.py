@@ -85,7 +85,8 @@ def update_spool(spool_id: int, body: SpoolIn, db: Session = Depends(get_db), us
     if body.finished is not None:
         s.finished_at = utcnow() if body.finished else None
         if body.finished:
-            db.query(Machine).filter(Machine.spool_id == s.id).update({Machine.spool_id: None, Machine.spool_loaded_at: None})
+            for m in db.query(Machine).filter(Machine.spool_id == s.id):
+                spools.change_spool(db, m, None)
     db.commit()
     return spools.spool_out(db, s)
 
@@ -94,7 +95,8 @@ def update_spool(spool_id: int, body: SpoolIn, db: Session = Depends(get_db), us
 def delete_spool(spool_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     """Remove a spool from the library. Prints keep the filament and cost they recorded."""
     s = _spool(db, spool_id)
-    db.query(Machine).filter(Machine.spool_id == s.id).update({Machine.spool_id: None, Machine.spool_loaded_at: None})
+    for m in db.query(Machine).filter(Machine.spool_id == s.id):
+        spools.change_spool(db, m, None)
     db.delete(s)
     db.commit()
 
@@ -110,9 +112,9 @@ def load_spool(machine_id: int, body: LoadIn, db: Session = Depends(get_db), use
 
     m = _machine(db, machine_id)
     s = _spool(db, body.spool_id)
-    db.query(Machine).filter(Machine.spool_id == s.id, Machine.id != m.id).update({Machine.spool_id: None, Machine.spool_loaded_at: None})
-    if m.spool_id != s.id:
-        m.spool_id, m.spool_loaded_at = s.id, utcnow()
+    for other in db.query(Machine).filter(Machine.spool_id == s.id, Machine.id != m.id):
+        spools.change_spool(db, other, None)
+    spools.change_spool(db, m, s.id)
     s.finished_at = None
     db.commit()
     return _machine_out(db, m)
@@ -124,7 +126,7 @@ def unload_spool(machine_id: int, db: Session = Depends(get_db), user: User = De
     from .api_print import _machine, _machine_out
 
     m = _machine(db, machine_id)
-    m.spool_id, m.spool_loaded_at = None, None
+    spools.change_spool(db, m, None)
     db.commit()
     return _machine_out(db, m)
 
