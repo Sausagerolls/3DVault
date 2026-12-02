@@ -14,12 +14,11 @@ import {
   type ToolpathLayer,
   type ToolpathSummary,
   type VaultFile,
+  BASE,
 } from "../api";
 import { useUser } from "../App";
 import { Modal, useToast } from "./ui";
 import { LoadedSpool, money } from "./Spools";
-
-const BASE = "/api/v1";
 
 export const duration = (s: number | null | undefined) => {
   if (s == null) return null;

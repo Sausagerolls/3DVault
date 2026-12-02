@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api, type Machine, type ModelDetail, type PrintInfo, type ProcessOption, type ProcessSchema, type SliceTask, type SlicerOptions } from "../api";
+import { api, BASE, type Machine, type ModelDetail, type PrintInfo, type ProcessOption, type ProcessSchema, type SliceTask, type SlicerOptions } from "../api";
 import { duration, printableFiles } from "../components/Printing";
 import { useToast } from "../components/ui";
 import { PlateEditor, type PlateObject, type Tool, type Transform } from "../viewer/PlateEditor";
@@ -280,7 +280,7 @@ export default function PreparePage() {
     const lineWidth = Number(value("line_width")) || 0.42;
     (async () => {
       try {
-        const res = await fetch(`/api/v1/files/${slicedId}/toolpaths-data`);
+        const res = await fetch(`${BASE}/files/${slicedId}/toolpaths-data`);
         if (!res.ok) throw new Error(`Couldn't load the sliced print (${res.status})`);
         const data = parseToolpaths(await res.arrayBuffer());
         if (stale || !editorRef.current) return;

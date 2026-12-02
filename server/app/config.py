@@ -11,6 +11,7 @@ class Settings:
         self.trash_days = int(os.environ.get("VAULT_TRASH_DAYS", "30"))
         self.inbox_poll_seconds = int(os.environ.get("VAULT_INBOX_POLL", "30"))
         self.session_days = int(os.environ.get("VAULT_SESSION_DAYS", "30"))
+        self.port = int(os.environ.get("VAULT_PORT", "8000"))
         self.cookie_secure = os.environ.get("VAULT_COOKIE_SECURE", "false").lower() == "true"
 
     @property

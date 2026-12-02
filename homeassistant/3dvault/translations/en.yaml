@@ -1,0 +1,18 @@
+configuration:
+  library_folder:
+    name: Library folder
+    description: Where model folders are kept. Must be under /share or /media, so it can be reached over the Samba add-on.
+  inbox_folder:
+    name: Inbox folder
+    description: Files dropped here are imported automatically. Must be under /share or /media.
+  trash_days:
+    name: Days to keep deleted models
+    description: Deleted models stay in the trash this many days before they are removed for good.
+  inbox_poll_seconds:
+    name: Inbox check interval
+    description: How often, in seconds, the inbox folder is checked for new files.
+  secure_cookies:
+    name: Secure cookies
+    description: Turn on only if you reach 3DVault's own port (8000) over HTTPS, for example through a reverse proxy. Not needed for the Home Assistant sidebar.
+network:
+  8000/tcp: Web app, Mac and iPhone apps, slicer print host

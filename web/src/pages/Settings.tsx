@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api, ApiError, type CameraConfig, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
+import { api, ApiError, BASE, directOrigin, type CameraConfig, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
 import { useUser } from "../App";
 import { CategorySelect, Icon, TagInput, buildTree, flattenTree, useCategories, useTags, useToast } from "../components/ui";
 
@@ -663,7 +663,7 @@ function MachineCameras({ machineId }: { machineId: number }) {
     if (!form) return;
     setPreview({ loading: true });
     try {
-      const res = await fetch("/api/v1/cameras/test", {
+      const res = await fetch(`${BASE}/cameras/test`, {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
@@ -818,7 +818,7 @@ function SendFromSlicer() {
       {machines.data.map((m) => (
         <div key={m.id} className="row" style={{ gap: 8 }}>
           <span className="grow ellipsis">{m.name}</span>
-          <code style={{ userSelect: "all" }}>{`${window.location.origin}/print-host/${m.id}`}</code>
+          <code style={{ userSelect: "all" }}>{`${directOrigin()}/print-host/${m.id}`}</code>
         </div>
       ))}
       {key ? (

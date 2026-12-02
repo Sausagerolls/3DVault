@@ -257,7 +257,12 @@ export class ApiError extends Error {
   }
 }
 
-const BASE = "/api/v1";
+/** Path prefix the app is served under. Empty normally; set by the server under Home Assistant ingress. */
+export const ROOT: string = (window as unknown as { __VAULT_ROOT__?: string }).__VAULT_ROOT__ ?? "";
+/** Address printers and slicers use to reach the server directly, bypassing ingress. */
+export const directOrigin = (): string =>
+  ROOT ? `${window.location.protocol}//${window.location.hostname}:${(window as unknown as { __VAULT_PORT__?: string }).__VAULT_PORT__ ?? "8000"}` : window.location.origin;
+export const BASE = ROOT + "/api/v1";
 
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...rest } = init;

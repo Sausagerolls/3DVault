@@ -4,6 +4,7 @@ import { TransformControls } from "three/examples/jsm/controls/TransformControls
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { CONTAINED, INTERSECTED, MeshBVH, NOT_INTERSECTED, acceleratedRaycast } from "three-mesh-bvh";
 import { ToolpathView, type ToolpathData } from "./Toolpaths";
+import { BASE as API } from "../api";
 
 export type Tool = "select" | "move" | "rotate" | "flat" | "enforce" | "block" | "erase";
 export type Volume = { x: number; y: number; z: number };
@@ -266,7 +267,7 @@ export class PlateEditor {
     const key = `${fileId}:${object}`;
     let loading = this.geometries.get(key);
     if (!loading) {
-      loading = new STLLoader().loadAsync(`/api/v1/files/${fileId}/editor-mesh?object=${object}`).then((geometry) => {
+      loading = new STLLoader().loadAsync(`${API}/files/${fileId}/editor-mesh?object=${object}`).then((geometry) => {
         geometry.computeBoundingBox();
         const centre = geometry.boundingBox!.getCenter(new THREE.Vector3());
         geometry.translate(-centre.x, -centre.y, -centre.z);

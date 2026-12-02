@@ -44,6 +44,22 @@ Build with `--build-arg WITH_STEP=false` to leave out STEP support. That saves a
 
 Install Tailscale on the NAS. The library is then at `http://<nas-tailnet-name>:8000` from anywhere on your tailnet. If you use `tailscale serve` for HTTPS, set `VAULT_COOKIE_SECURE=true`.
 
+## Run on Home Assistant
+
+3DVault is also a Home Assistant add-on, for amd64 and aarch64 (Raspberry Pi 4 and 5).
+
+1. In Home Assistant, open **Settings > Add-ons > Add-on Store**, then **Repositories** from the menu.
+2. Add `https://github.com/Sausagerolls/3DVault`.
+3. Install **3DVault**, start it, and open it from the sidebar.
+
+The library is kept in `/share/3dvault`, reachable with the Samba add-on. The apps, slicers and
+printers connect on port 8000 of the Home Assistant machine. Server-side slicing is amd64 only.
+See [the add-on documentation](homeassistant/3dvault/DOCS.md).
+
+The add-on pulls a prebuilt image, `ghcr.io/sausagerolls/3dvault`, which
+`.github/workflows/image.yml` builds when a `v*` tag is pushed. The tag must match `version` in
+`homeassistant/3dvault/config.yaml`.
+
 ## Disk layout
 
 ```

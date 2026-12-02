@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
+import { api, ROOT } from "../api";
 
 export default function Login({ setup }: { setup: boolean }) {
   const qc = useQueryClient();
@@ -29,7 +29,7 @@ export default function Login({ setup }: { setup: boolean }) {
     <div className="auth-wrap">
       <form className="auth-card card" onSubmit={submit}>
         <div className="brand" style={{ fontSize: 20 }}>
-          <img src="/favicon.svg" alt="" style={{ width: 28, height: 28 }} />
+          <img src={`${ROOT}/favicon.svg`} alt="" style={{ width: 28, height: 28 }} />
           3DVault
         </div>
         {setup && <p className="dim" style={{ margin: 0 }}>Create the admin account to get started.</p>}

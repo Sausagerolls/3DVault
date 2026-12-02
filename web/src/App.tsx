@@ -3,7 +3,7 @@ import { Suspense, createContext, lazy, useContext, useEffect, useState } from "
 import { PrintersPage } from "./components/Printing";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type User } from "./api";
+import { api, ROOT, type User } from "./api";
 import { Icon, ToastProvider } from "./components/ui";
 import Library from "./pages/Library";
 import ModelPage from "./pages/ModelPage";
@@ -128,7 +128,7 @@ function Shell() {
     <div className="shell">
       <header className="topbar">
         <NavLink to="/" className="brand">
-          <img src="/favicon.svg" alt="" />
+          <img src={`${ROOT}/favicon.svg`} alt="" />
           3DVault
         </NavLink>
         <div className="search">

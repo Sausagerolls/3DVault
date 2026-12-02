@@ -1,8 +1,9 @@
 import logging
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import api_auth, api_cameras, api_misc, api_models, api_print, api_printhost, api_spools
@@ -51,10 +52,28 @@ if (settings.web_dir / "index.html").exists():
     app.mount("/assets", StaticFiles(directory=settings.web_dir / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
-    def spa(path: str):
+    def spa(path: str, request: Request):
         if path.startswith("api/"):
             return JSONResponse({"detail": "Not found"}, status_code=404)
         candidate = (settings.web_dir / path).resolve()
-        if path and candidate.is_file() and settings.web_dir.resolve() in candidate.parents:
+        if path and path != "index.html" and candidate.is_file() and settings.web_dir.resolve() in candidate.parents:
             return FileResponse(candidate)
-        return FileResponse(settings.web_dir / "index.html", headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(_index_html(request), headers={"Cache-Control": "no-cache"})
+
+
+_INGRESS_PATH = re.compile(r"/api/hassio_ingress/[A-Za-z0-9_-]+")
+
+
+def _index_html(request: Request) -> str:
+    """index.html with a <base> tag, so its relative asset paths work from any page.
+
+    Under Home Assistant ingress the app is served below a path prefix, which the Supervisor
+    sends in X-Ingress-Path. Only a well-formed ingress path is used, since anyone who can
+    reach the port can send the header.
+    """
+    root = request.headers.get("x-ingress-path", "")
+    if not _INGRESS_PATH.fullmatch(root):
+        root = ""
+    html = (settings.web_dir / "index.html").read_text()
+    head = f'<base href="{root}/" /><script>window.__VAULT_ROOT__ = "{root}"; window.__VAULT_PORT__ = "{settings.port}";</script>'
+    return html.replace("<head>", "<head>" + head, 1)
