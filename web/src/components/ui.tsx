@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Category, type Tag } from "../api";
 
 /* ---------------------------------------------------------------- icons */
@@ -122,8 +122,24 @@ export function CategorySelect({
 }) {
   const { data: cats = [] } = useCategories();
   const flat = useMemo(() => flattenTree(buildTree(cats)), [cats]);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const create = async () => {
+    const name = window.prompt("New category name")?.trim();
+    if (!name) return;
+    try {
+      const c = await api<Category>("/categories", { method: "POST", json: { name, parent_id: null } });
+      await qc.invalidateQueries({ queryKey: ["categories"] });
+      onChange(c.id);
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
   return (
-    <select value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+    <select
+      value={value ?? ""}
+      onChange={(e) => (e.target.value === "new" ? create() : onChange(e.target.value ? Number(e.target.value) : null))}
+    >
       {allowNone && <option value="">{noneLabel}</option>}
       {flat.map((c) => (
         <option key={c.id} value={c.id}>
@@ -131,6 +147,7 @@ export function CategorySelect({
           {c.name}
         </option>
       ))}
+      <option value="new">New category…</option>
     </select>
   );
 }

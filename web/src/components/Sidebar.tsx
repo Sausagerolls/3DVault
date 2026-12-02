@@ -56,6 +56,23 @@ export function Sidebar({ filters, locked, set, toggleIn, open }: Props) {
   };
   const drag: CatDrag = { dragging, setDragging, canDrop, move };
 
+  // New category: made inside the selected category, or at the top level when none is selected.
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const selectedCat = cats.find((c) => String(c.id) === filters.category_id);
+  const addCategory = async () => {
+    const name = newName.trim();
+    if (!name) return setAdding(false);
+    try {
+      await api<Category>("/categories", { method: "POST", json: { name, parent_id: selectedCat?.id ?? null } });
+      qc.invalidateQueries({ queryKey: ["categories"] });
+      setNewName("");
+      setAdding(false);
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+
   const [tagQuery, setTagQuery] = useState("");
   const [showAllTags, setShowAllTags] = useState(false);
   const shownTags = tags.filter((t) => t.name.includes(tagQuery.toLowerCase()));
@@ -114,7 +131,29 @@ export function Sidebar({ filters, locked, set, toggleIn, open }: Props) {
           }}
         >
           Categories
+          <button
+            className="ghost small"
+            style={{ float: "right", padding: "0 6px", minHeight: 0 }}
+            title={selectedCat ? `New category inside ${selectedCat.name}` : "New category"}
+            onClick={() => setAdding(!adding)}
+          >
+            +
+          </button>
         </h3>
+        {adding && (
+          <input
+            autoFocus
+            placeholder={selectedCat ? `New category in ${selectedCat.name}` : "New category name"}
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") addCategory();
+              if (e.key === "Escape") (setNewName(""), setAdding(false));
+            }}
+            onBlur={() => !newName.trim() && setAdding(false)}
+            style={{ marginBottom: 6 }}
+          />
+        )}
         {facet(!filters.category_id, () => set("category_id", null), "All")}
         {tree.map((n) => (
           <CatRow key={n.id} node={n} selected={filters.category_id as string} onPick={(id) => set("category_id", id)} drag={drag} />
