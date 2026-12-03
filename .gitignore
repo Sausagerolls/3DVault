@@ -17,3 +17,4 @@ build/
 *.db-wal
 /dist/
 mac/3DVault.xcodeproj/-Xcc/
+xcuserdata/
