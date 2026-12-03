@@ -32,6 +32,18 @@ The sidebar page goes through Home Assistant. The apps, slicers and printers con
 The add-on uses the host network, so that 3DVault can find Bambu Lab printers and cameras on
 your network. Port 8000 must be free on the Home Assistant machine.
 
+## Home Assistant switches
+
+3DVault can switch printer power, lights and fans that Home Assistant controls. Edit a printer
+in Settings > Printers and use **Add switch**. Each switch shows as a button on the printer's
+card in the web app and the Mac and iPhone apps. A power switch asks before turning off while
+the printer is printing.
+
+**Turn off after a print ends** waits the chosen number of minutes, then for the nozzle to cool
+below 60 °C. It stays on while prints are waiting in the queue, and a new print cancels it.
+
+Only the switches attached to a printer can be changed from 3DVault.
+
 ## Options
 
 | Option | Meaning |

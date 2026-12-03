@@ -234,6 +234,7 @@ private struct PrinterCard: View {
                 CyclerPlatesRow(machine: machine)
             }
             LoadedSpoolRow(machine: machine)
+            HomeSwitchesRow(machine: machine)
 
             if machine.needsClear {
                 HStack {

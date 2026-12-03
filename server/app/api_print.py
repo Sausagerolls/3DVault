@@ -17,7 +17,7 @@ from .db import get_db
 from .drivers import DRIVERS, DriverError, Status
 from .formats import print_format, sliced_3mf_info
 from .library import file_path
-from . import prepare, printer_errors, services, slicer, spools, toolpaths
+from . import homeassistant, prepare, printer_errors, services, slicer, spools, toolpaths
 from .mesh import MeshError
 from .models import File, Machine, Model, Printer, PrintJob, SliceTask, User, utcnow
 from .printing import ACTIVE, QUEUE_ORDER, manager
@@ -105,6 +105,8 @@ def _machine_out(db: Session, m: Machine) -> dict:
         "queue_s": sum(e for e in estimates if e),
         "queue_unknown": sum(1 for e in estimates if not e),
         "spool": spools.spool_out(db, spool),
+        # Home Assistant switches attached to the printer, with their state.
+        "switches": homeassistant.switches_out(db, m),
         "currency": spools.currency(db),
         # Filament and cost the waiting prints need from the loaded spool.
         "queue_g": round(sum(spools.job_filament(j, spool.diameter if spool else 1.75)[0] or 0 for j in waiting), 1),

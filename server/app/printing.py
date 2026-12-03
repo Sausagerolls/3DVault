@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import notify, platecycler, spools
+from . import homeassistant, notify, platecycler, spools
 from .db import session_scope
 from .drivers import DRIVERS, Driver, DriverError, MachineConfig, PrintRequest, Status
 from .library import file_path
@@ -144,6 +144,12 @@ class PrintManager:
             for m in db.query(Machine).filter(Machine.enabled.is_(True)):
                 if m.id in drivers:
                     self._reconcile(db, m, self.status(m.id))
+        with session_scope() as db:
+            homeassistant.run_auto_off(db, self._nozzle)
+
+    def _nozzle(self, machine_id: int) -> float | None:
+        s = self.status(machine_id)
+        return s.nozzle.temp if s.state != "offline" else None
 
     def _reconcile(self, db, machine: Machine, s: Status) -> None:
         active = (
@@ -270,6 +276,7 @@ class PrintManager:
             machine.needs_clear = True
             # Only a finished print is swapped away; a failed one may have left a mess to check.
             machine.swap_pending = outcome == "finished" and machine.plate_cycler
+            homeassistant.print_ended(db, machine)
         # A finished or failed print sets the sender's print status on the model.
         if outcome in ("finished", "failed") and job.user_id and job.model_id:
             um = db.get(UserModel, (job.user_id, job.model_id))

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Home Assistant switches on printer cards: attach power, light and fan switches to a printer
+  in Settings > Printers, and switch them from the web app, Mac app and iPhone app.
+- Optional auto-off after a print ends, once the nozzle has cooled and nothing is waiting.
+- The add-on connects to Home Assistant by itself; no token needed.
+
 ## 1.2.1
 
 - New categories can be made from the library sidebar (+ next to Categories) and from any

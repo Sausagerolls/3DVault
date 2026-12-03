@@ -153,6 +153,22 @@ export type Machine = {
   queue_cost?: number | null;
   /** Waiting prints that may not fit on the spool or were sliced for another material. */
   queue_warnings?: number;
+  /** Home Assistant switches attached to the printer. Older servers leave it out. */
+  switches?: HomeSwitch[];
+};
+/** A Home Assistant switch, light, fan or toggle attached to a printer. */
+export type HomeSwitch = {
+  id: number;
+  entity_id: string;
+  name: string;
+  role: "power" | "light" | "fan" | "other";
+  auto_off: boolean;
+  auto_off_minutes: number;
+  /** When auto-off is due, after a print ended. */
+  off_at: string | null;
+  /** null when the state isn't known. */
+  on: boolean | null;
+  error: string;
 };
 /** A spool in the spool library. */
 export type Spool = {

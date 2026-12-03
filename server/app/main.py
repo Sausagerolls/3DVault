@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import api_auth, api_cameras, api_misc, api_models, api_print, api_printhost, api_spools
+from . import api_auth, api_cameras, api_home, api_misc, api_models, api_print, api_printhost, api_spools
 from .config import settings
 from .db import create_schema, init_engine
 from .printing import manager
@@ -33,6 +33,7 @@ app.include_router(api_misc.router)
 app.include_router(api_print.router)
 app.include_router(api_cameras.router)
 app.include_router(api_spools.router)
+app.include_router(api_home.router)
 app.include_router(api_printhost.router)
 app.include_router(api_printhost.queue_router)
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, ApiError, BASE, directOrigin, type CameraConfig, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
+import { HomeAssistantSettings, MachineSwitches } from "../components/HomeSwitches";
 import { useUser } from "../App";
 import { CategorySelect, Icon, TagInput, buildTree, flattenTree, useCategories, useTags, useToast } from "../components/ui";
 
@@ -29,6 +30,7 @@ export default function Settings() {
         {tab === "Printers" && (
           <>
             {user.role === "admin" && <Machines />}
+            {user.role === "admin" && <HomeAssistantSettings />}
             <SendFromSlicer />
             {user.role === "admin" && <PrintAlerts />}
             <Printers />
@@ -541,6 +543,7 @@ function Machines() {
             <button onClick={() => setForm(null)}>Cancel</button>
           </div>
           {form.id ? <MachineCameras machineId={form.id} /> : <p className="faint" style={{ margin: 0, fontSize: 12 }}>Save the printer to add network cameras to it.</p>}
+          {form.id ? <MachineSwitches machineId={form.id} /> : null}
         </div>
       )}
     </section>

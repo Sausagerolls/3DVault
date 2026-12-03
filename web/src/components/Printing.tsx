@@ -19,6 +19,7 @@ import {
 import { useUser } from "../App";
 import { Modal, useToast } from "./ui";
 import { LoadedSpool, money } from "./Spools";
+import { SwitchToggles } from "./HomeSwitches";
 
 export const duration = (s: number | null | undefined) => {
   if (s == null) return null;
@@ -205,6 +206,7 @@ function PrinterCard({ m }: { m: Machine }) {
       <PrinterAlerts alerts={s.alerts} />
       {m.plate_cycler && <CyclerPlates m={m} />}
       <LoadedSpool m={m} />
+      <SwitchToggles m={m} />
       {m.needs_clear && (
         <div className="row" style={{ gap: 8 }}>
           <span className="grow" style={{ color: "#d9822b" }}>

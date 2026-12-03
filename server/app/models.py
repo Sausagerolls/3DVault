@@ -261,6 +261,22 @@ class SpoolUse(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class HomeSwitch(Base):
+    """A Home Assistant entity (switch, light, fan or input_boolean) attached to a printer."""
+
+    __tablename__ = "home_switches"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    machine_id: Mapped[int] = mapped_column(ForeignKey("machines.id", ondelete="CASCADE"), index=True)
+    entity_id: Mapped[str] = mapped_column(String(255))
+    name: Mapped[str] = mapped_column(String(128), default="")
+    role: Mapped[str] = mapped_column(String(16), default="other")  # power | light | fan | other
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    # Turn off this long after a print ends, once the nozzle has cooled and nothing is printing.
+    auto_off: Mapped[bool] = mapped_column(Boolean, default=False)
+    auto_off_minutes: Mapped[int] = mapped_column(Integer, default=10)
+    off_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Setting(Base):
     __tablename__ = "settings"
     key: Mapped[str] = mapped_column(String(64), primary_key=True)

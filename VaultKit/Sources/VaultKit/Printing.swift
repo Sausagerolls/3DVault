@@ -95,6 +95,33 @@ public struct Machine: Codable, Hashable, Identifiable, Sendable {
     public let queueCost: Double?
     /// Waiting prints that may not fit on the spool or were sliced for another material.
     public let queueWarnings: Int?
+    /// Home Assistant switches attached to the printer. Older servers leave it out.
+    public let switches: [HomeSwitch]?
+}
+
+/// A Home Assistant switch, light, fan or toggle attached to a printer.
+public struct HomeSwitch: Codable, Hashable, Identifiable, Sendable {
+    public let id: Int
+    public let entityId: String
+    public let name: String
+    /// power, light, fan or other.
+    public let role: String
+    public let autoOff: Bool
+    public let autoOffMinutes: Int
+    /// When auto-off is due after a print ended, as an ISO date.
+    public let offAt: String?
+    /// nil when the state isn't known.
+    public let on: Bool?
+    public let error: String
+
+    public var symbol: String {
+        switch role {
+        case "power": "power"
+        case "light": "lightbulb"
+        case "fan": "fan"
+        default: "switch.2"
+        }
+    }
 }
 
 /// A network camera watching a printer, as viewers see it.
@@ -533,6 +560,12 @@ extension APIClient {
             return try await decode(send("machines/\(machine)/spool", method: "PUT", json: ["spool_id": .number(Double(spool))]))
         }
         return try await decode(send("machines/\(machine)/spool", method: "DELETE"))
+    }
+
+    /// Turns a Home Assistant switch on or off. A power switch answers 409 while the printer
+    /// is printing, unless forced.
+    public func setSwitch(_ id: Int, on: Bool, force: Bool = false) async throws {
+        _ = try await send("switches/\(id)/state", method: "PUT", json: ["on": .bool(on), "force": .bool(force)])
     }
 
     public func spoolCurrency() async throws -> String {
