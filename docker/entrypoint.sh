@@ -7,6 +7,8 @@ set -e
 if [ -n "$SUPERVISOR_TOKEN" ] && [ -f /data/options.json ]; then
   eval "$(python /app/ha_options.py /data/options.json)"
   mkdir -p "$VAULT_LIBRARY" "$VAULT_INBOX" "$VAULT_DATA"
+  # So the 3DVault integration in Home Assistant finds this add-on by itself.
+  python /app/ha_discovery.py &
 fi
 
 PORT="${VAULT_PORT:-8000}"

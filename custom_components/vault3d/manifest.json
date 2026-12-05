@@ -1,0 +1,13 @@
+{
+  "domain": "vault3d",
+  "name": "3DVault",
+  "codeowners": ["@Sausagerolls"],
+  "config_flow": true,
+  "dependencies": ["http", "frontend"],
+  "documentation": "https://github.com/Sausagerolls/3DVault/blob/main/custom_components/vault3d/README.md",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/Sausagerolls/3DVault/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

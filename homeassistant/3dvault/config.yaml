@@ -19,6 +19,10 @@ ingress: true
 ingress_port: 8000
 # Lets 3DVault switch printer power, lights and fans through Home Assistant.
 homeassistant_api: true
+# Announces the add-on to the 3DVault integration (custom_components/vault3d).
+hassio_api: true
+discovery:
+  - vault3d
 panel_icon: mdi:printer-3d
 panel_title: 3DVault
 webui: "http://[HOST]:[PORT:8000]/"

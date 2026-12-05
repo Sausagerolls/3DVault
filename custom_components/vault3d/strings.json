@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to 3DVault",
+        "description": "Enter your 3DVault server's address and a 3DVault account. The password is only used to sign in once, and isn't stored.",
+        "data": { "url": "Address", "username": "Username", "password": "Password" },
+        "data_description": { "url": "For example http://192.168.1.20:8000" }
+      },
+      "hassio_confirm": {
+        "title": "3DVault add-on found",
+        "description": "Sign in with a 3DVault account to add its printers. The password isn't stored.",
+        "data": { "username": "Username", "password": "Password" }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to 3DVault again",
+        "description": "3DVault no longer accepts Home Assistant's sign-in. Sign in again.",
+        "data": { "username": "Username", "password": "Password" }
+      }
+    },
+    "error": {
+      "cannot_connect": "Couldn't reach 3DVault at that address.",
+      "invalid_auth": "Wrong username or password."
+    },
+    "abort": {
+      "already_configured": "This 3DVault server is already set up.",
+      "reauth_successful": "Signed in again."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "state": { "name": "State" },
+      "progress": { "name": "Progress" },
+      "remaining": { "name": "Time remaining" },
+      "finish_time": { "name": "Finish time" },
+      "layer": { "name": "Layer" },
+      "nozzle_temperature": { "name": "Nozzle temperature" },
+      "bed_temperature": { "name": "Bed temperature" },
+      "current_print": { "name": "Current print" },
+      "queue_length": { "name": "Prints waiting" },
+      "queue_time": { "name": "Queue time" },
+      "spool": { "name": "Spool" },
+      "spool_left": { "name": "Spool remaining" },
+      "spool_left_percent": { "name": "Spool remaining percent" },
+      "print_cost": { "name": "Print cost" },
+      "print_filament": { "name": "Print filament" }
+    },
+    "binary_sensor": {
+      "online": { "name": "Online" },
+      "needs_bed_clear": { "name": "Bed needs clearing" },
+      "problem": { "name": "Problem" }
+    },
+    "button": {
+      "pause": { "name": "Pause" },
+      "resume": { "name": "Resume" },
+      "stop": { "name": "Stop" },
+      "bed_cleared": { "name": "Bed cleared" }
+    },
+    "select": {
+      "spool": { "name": "Loaded spool" }
+    },
+    "camera": {
+      "printer_camera": { "name": "Camera" }
+    }
+  }
+}

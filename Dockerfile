@@ -71,7 +71,7 @@ RUN if [ "$WITH_SLICER" = "true" ] && [ "$(uname -m)" = "x86_64" ]; then \
       && python /tmp/orca_schema.py /tmp/Tab.cpp /tmp/PrintConfig.cpp /app/orca_schema.json \
       && rm /tmp/Tab.cpp /tmp/PrintConfig.cpp; fi; rm /tmp/orca_schema.py
 COPY docker/entrypoint.sh /entrypoint.sh
-COPY docker/ha_options.py /app/ha_options.py
+COPY docker/ha_options.py docker/ha_discovery.py /app/
 RUN chmod +x /entrypoint.sh && mkdir -p /library /data /inbox
 EXPOSE 8000
 VOLUME ["/library", "/data", "/inbox"]

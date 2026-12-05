@@ -1,0 +1,45 @@
+"""The 3DVault integration: printers from a 3DVault server, with a dashboard card."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_URL, Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .api import VaultClient
+from .const import CARD_URL, CONF_TOKEN, DOMAIN
+from .coordinator import VaultCoordinator
+
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SELECT, Platform.CAMERA]
+
+type VaultConfigEntry = ConfigEntry[VaultCoordinator]
+
+
+async def _register_card(hass: HomeAssistant) -> None:
+    """Serve the dashboard card and load it on every dashboard, once per start."""
+    if hass.data.get(f"{DOMAIN}_card"):
+        return
+    hass.data[f"{DOMAIN}_card"] = True
+    path = Path(__file__).parent / "frontend" / "vault3d-card.js"
+    await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(path), True)])
+    version = (Path(__file__).parent / "manifest.json").stat().st_mtime_ns
+    add_extra_js_url(hass, f"{CARD_URL}?v={version}")
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: VaultConfigEntry) -> bool:
+    client = VaultClient(async_get_clientsession(hass), entry.data[CONF_URL], entry.data[CONF_TOKEN])
+    coordinator = VaultCoordinator(hass, entry, client)
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+    await _register_card(hass)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: VaultConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
