@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+
+- Saving a Home Assistant switch confirms it was added, and says when an entity still needs choosing.
+
 ## 1.3.1
 
 - Settings > Printers > Home Assistant checks the connection by itself and says what's missing.

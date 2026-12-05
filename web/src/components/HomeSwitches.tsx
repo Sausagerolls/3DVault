@@ -186,6 +186,7 @@ export function MachineSwitches({ machineId }: { machineId: number }) {
       await api(form.id ? `/switches/${form.id}` : `/machines/${machineId}/switches`, { method: form.id ? "PATCH" : "POST", json: form });
       setForm(null);
       changed();
+      toast(form.id ? "Switch saved" : "Switch added. It shows on the printer's card on the Printers page.");
     } catch (e) {
       toast((e as Error).message, true);
     }
@@ -281,6 +282,7 @@ export function MachineSwitches({ machineId }: { machineId: number }) {
               Save switch
             </button>
             <button onClick={() => setForm(null)}>Cancel</button>
+            {!form.entity_id && <span className="dim">Choose an entity first</span>}
           </div>
         </div>
       )}
