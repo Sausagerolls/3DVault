@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, type HomeSwitch, type Machine } from "../api";
 import { useToast } from "./ui";
@@ -72,9 +72,15 @@ export function HomeAssistantSettings() {
   const conn = useQuery({ queryKey: ["home-assistant"], queryFn: () => api<Connection>("/home-assistant") });
   const [url, setUrl] = useState<string | null>(null);
   const [token, setToken] = useState("");
-  const [testing, setTesting] = useState<string | null>(null);
-  if (!conn.data) return null;
+  const [testing, setTesting] = useState<{ ok: boolean; text: string } | null>(null);
   const c = conn.data;
+  // Check the connection whenever settings load or change, so it's clear whether it works.
+  useEffect(() => {
+    if (c?.configured) test();
+    else setTesting(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c?.configured, c?.url]);
+  if (!c) return null;
   const save = async () => {
     try {
       await api("/home-assistant", { method: "PUT", json: { url: url ?? c.url, token: token || null } });
@@ -86,15 +92,15 @@ export function HomeAssistantSettings() {
       toast((e as Error).message, true);
     }
   };
-  const test = async () => {
-    setTesting("Checking…");
+  async function test() {
+    setTesting({ ok: true, text: "Checking…" });
     try {
       const found = await api<Entity[]>("/home-assistant/entities");
-      setTesting(`Connected. ${found.length} switches, lights and fans found.`);
+      setTesting({ ok: true, text: `Connected. ${found.length} switches, lights and fans found. Attach them to a printer with Edit in Connected printers above.` });
     } catch (e) {
-      setTesting((e as Error).message);
+      setTesting({ ok: false, text: (e as Error).message });
     }
-  };
+  }
   return (
     <section className="panel col" style={{ marginBottom: 16 }}>
       <h2>Home Assistant</h2>
@@ -107,7 +113,7 @@ export function HomeAssistantSettings() {
         <div className="col" style={{ gap: 8, maxWidth: 460 }}>
           <label>
             Address
-            <input placeholder="http://homeassistant.local:8123" value={url ?? c.url} onChange={(e) => setUrl(e.target.value)} />
+            <input placeholder="For example http://192.168.1.20:8123" value={url ?? c.url} onChange={(e) => setUrl(e.target.value)} />
           </label>
           <label>
             Long-lived access token
@@ -129,13 +135,19 @@ export function HomeAssistantSettings() {
           </div>
         </div>
       )}
-      {c.configured && (
+      {c.configured ? (
         <div className="row" style={{ gap: 8 }}>
           <button className="small" onClick={test}>
             Test connection
           </button>
-          {testing && <span className="dim">{testing}</span>}
+          {testing && <span style={{ color: testing.ok ? undefined : "var(--danger)" }} className={testing.ok ? "dim" : ""}>{testing.text}</span>}
         </div>
+      ) : (
+        c.mode === "manual" && (
+          <p style={{ margin: 0, color: "#d9822b" }}>
+            Not connected yet: {c.url ? "enter an access token" : c.has_token ? "enter Home Assistant's address" : "enter the address and an access token"}, then Save.
+          </p>
+        )
       )}
     </section>
   );

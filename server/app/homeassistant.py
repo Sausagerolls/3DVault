@@ -66,6 +66,8 @@ def settings_out(db: Session) -> dict:
 
 def save_settings(db: Session, url: str, token: str | None) -> None:
     url = url.strip().rstrip("/")
+    if not url and (token or "").strip():
+        raise HomeAssistantError("Enter Home Assistant's address as well, such as http://homeassistant.local:8123")
     if url and not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", url):
         raise HomeAssistantError("Enter Home Assistant's address, such as http://homeassistant.local:8123")
     db.merge(Setting(key=URL_SETTING, value=url))

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- Settings > Printers > Home Assistant checks the connection by itself and says what's missing.
+
 ## 1.3.0
 
 - Home Assistant switches on printer cards: attach power, light and fan switches to a printer
