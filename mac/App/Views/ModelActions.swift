@@ -86,8 +86,8 @@ enum ModelActions {
 
     static func bulk(_ ids: [Int], _ body: [String: JSONValue], message: String, state: AppState) async {
         do {
-            try await state.client?.bulk(ids, body)
-            state.show(message)
+            let result = try await state.client?.bulk(ids, body)
+            state.show(message + (result?.uploadsNote ?? ""))
             state.changed()
         } catch {
             state.report(error)

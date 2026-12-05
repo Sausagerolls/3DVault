@@ -24,8 +24,10 @@ export function BulkBar({ ids, trashed, onClear }: Props) {
 
   const run = async (body: Record<string, unknown>, msg: string) => {
     try {
-      const r = await api<{ updated: number; skipped: number }>("/models/bulk", { method: "POST", json: { ids, ...body } });
-      toast(r.skipped ? `${msg} (${r.skipped} skipped: not yours to delete)` : msg);
+      const r = await api<{ updated: number; skipped: number; uploads?: number }>("/models/bulk", { method: "POST", json: { ids, ...body } });
+      // Restored print uploads go back to Print Uploads, not the library, so say where they are.
+      const where = r.uploads ? (r.uploads === 1 ? ". It's in Print Uploads." : `. ${r.uploads} are in Print Uploads.`) : "";
+      toast(r.skipped ? `${msg} (${r.skipped} skipped: not yours to delete)` : msg + where);
       setPop(null);
       qc.invalidateQueries();
       if (body.delete || body.restore) onClear();

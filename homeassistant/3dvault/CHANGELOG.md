@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.4
+
+- Restoring a print upload from the trash says it went back to Print Uploads.
+
 ## 1.3.3
 
 - Same as 1.3.2, whose image didn't finish building. Includes the 1.3.1 and 1.3.2 changes.

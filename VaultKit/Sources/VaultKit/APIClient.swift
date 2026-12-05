@@ -142,10 +142,24 @@ public final class APIClient: Sendable {
         return try await decode(send("models/\(id)/me", method: "PUT", json: body))
     }
 
-    public func bulk(_ ids: [Int], _ body: [String: JSONValue]) async throws {
+    public struct BulkResult: Decodable, Sendable {
+        public let updated: Int
+        public let skipped: Int
+        /// Restored models that went back to Print Uploads. Older servers leave it out.
+        public let uploads: Int?
+
+        /// Added to a restore message, so a print upload isn't thought lost.
+        public var uploadsNote: String {
+            guard let n = uploads, n > 0 else { return "" }
+            return n == 1 ? ". It's in Print Uploads." : ". \(n) are in Print Uploads."
+        }
+    }
+
+    @discardableResult
+    public func bulk(_ ids: [Int], _ body: [String: JSONValue]) async throws -> BulkResult {
         var b = body
         b["ids"] = .array(ids.map { .number(Double($0)) })
-        _ = try await send("models/bulk", method: "POST", json: b)
+        return try await decode(send("models/bulk", method: "POST", json: b))
     }
 
     public func deleteModel(_ id: Int) async throws { _ = try await send("models/\(id)", method: "DELETE") }

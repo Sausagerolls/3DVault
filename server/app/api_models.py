@@ -265,10 +265,12 @@ def bulk(body: BulkAction, db: Session = Depends(get_db), user: User = Depends(c
     if body.add_flag and body.add_flag.kind not in FLAG_KINDS:
         raise HTTPException(400, "Unknown flag kind")
     skipped = 0
+    uploads = 0  # restored models that go back to Print Uploads rather than the library
     for m in models:
         if body.restore and m.deleted_at:
             restore_from_trash(m)
             m.deleted_at = None
+            uploads += bool(m.print_upload)
         if m.deleted_at:
             continue
         if body.delete:
@@ -304,7 +306,7 @@ def bulk(body: BulkAction, db: Session = Depends(get_db), user: User = Depends(c
             coll_remove.models.remove(m)
         touch(db, m)
     db.commit()
-    return {"updated": len(models) - skipped, "skipped": skipped}
+    return {"updated": len(models) - skipped, "skipped": skipped, "uploads": uploads}
 
 
 # ---------------------------------------------------------------- flags

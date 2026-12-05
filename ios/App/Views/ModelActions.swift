@@ -60,9 +60,9 @@ enum ModelActions {
 
     static func bulk(_ ids: [Int], _ body: [String: JSONValue], message: String, state: AppState) async {
         do {
-            try await state.client?.bulk(ids, body)
+            let result = try await state.client?.bulk(ids, body)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            state.show(message)
+            state.show(message + (result?.uploadsNote ?? ""))
             state.changed()
         } catch {
             state.report(error)
