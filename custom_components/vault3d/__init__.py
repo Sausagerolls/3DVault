@@ -27,7 +27,8 @@ async def _register_card(hass: HomeAssistant) -> None:
     hass.data[f"{DOMAIN}_card"] = True
     path = Path(__file__).parent / "frontend" / "vault3d-card.js"
     await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(path), True)])
-    version = (Path(__file__).parent / "manifest.json").stat().st_mtime_ns
+    # The file's change time in the URL, so browsers fetch the card again after an update.
+    version = (await hass.async_add_executor_job(path.stat)).st_mtime_ns
     add_extra_js_url(hass, f"{CARD_URL}?v={version}")
 
 

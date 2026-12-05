@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfMass, UnitOfTemperature, UnitOfTime
+from homeassistant.const import PERCENTAGE, UnitOfMass, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -141,6 +141,7 @@ SENSORS: tuple[VaultSensorDescription, ...] = (
         key="print_cost",
         translation_key="print_cost",
         device_class=SensorDeviceClass.MONETARY,
+        suggested_display_precision=2,
         value=lambda m: (m.get("active_job") or {}).get("cost"),
         unit_from=lambda m: m.get("currency"),
     ),

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0
+
+- New 3DVault integration for Home Assistant (install through HACS from this repository): each
+  printer becomes a device with progress, time left, temperatures, spool, cost and queue
+  sensors, pause/resume/stop/bed cleared buttons, a spool picker and cameras.
+- New dashboard card, `custom:vault3d-card`, added by the integration.
+- The add-on announces itself, so Home Assistant offers to set up the integration.
+
 ## 1.3.4
 
 - Restoring a print upload from the trash says it went back to Print Uploads.

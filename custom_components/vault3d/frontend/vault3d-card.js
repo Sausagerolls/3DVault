@@ -180,6 +180,14 @@ class Vault3dCard extends HTMLElement {
     this._built = true;
   }
 
+  _money(value, currency) {
+    try {
+      return new Intl.NumberFormat((this._hass.locale && this._hass.locale.language) || undefined, { style: "currency", currency }).format(value);
+    } catch (e) {
+      return `${value.toFixed(2)} ${currency || ""}`.trim();
+    }
+  }
+
   _moreInfo(entityId) {
     if (!entityId) return;
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
@@ -276,7 +284,7 @@ class Vault3dCard extends HTMLElement {
       active && layer ? stat("sensor.layer", "Layer", `${layer.state}${layer.attributes.total_layers ? ` / ${layer.attributes.total_layers}` : ""}`) : "",
       stat("sensor.nozzle_temperature", "Nozzle", temp(nozzle)),
       stat("sensor.bed_temperature", "Bed", temp(bed)),
-      active && cost ? stat("sensor.print_cost", "Cost", `${Number(cost.state).toFixed(2)} ${cost.attributes.unit_of_measurement || ""}`.trim()) : "",
+      active && cost ? stat("sensor.print_cost", "Cost", this._money(Number(cost.state), cost.attributes.unit_of_measurement)) : "",
       queue && Number(queue.state) ? stat("sensor.queue_length", "Waiting", `${queue.state}${queueTime && Number(queueTime.state) ? ` · ${duration(toSeconds(queueTime))}` : ""}`) : "",
     ].join("");
     el.stats.querySelectorAll(".stat").forEach((n) => n.addEventListener("click", () => this._moreInfo(n.dataset.e)));

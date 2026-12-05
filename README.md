@@ -60,6 +60,12 @@ The add-on pulls a prebuilt image, `ghcr.io/sausagerolls/3dvault`, which
 `.github/workflows/image.yml` builds when a `v*` tag is pushed. The tag must match `version` in
 `homeassistant/3dvault/config.yaml`.
 
+### Printers in Home Assistant
+
+The 3DVault integration in `custom_components/vault3d` (install through HACS as a custom
+repository) adds each printer as a device, with sensors, controls, cameras and a dashboard
+card. See [its README](custom_components/vault3d/README.md).
+
 ## Disk layout
 
 ```

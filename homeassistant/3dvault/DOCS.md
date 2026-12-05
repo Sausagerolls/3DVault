@@ -44,6 +44,14 @@ below 60 °C. It stays on while prints are waiting in the queue, and a new print
 
 Only the switches attached to a printer can be changed from 3DVault.
 
+## Printers in Home Assistant
+
+Install the **3DVault** integration through HACS: add `https://github.com/Sausagerolls/3DVault`
+as a custom repository of type Integration, install it and restart Home Assistant. Home
+Assistant then finds this add-on by itself under Settings > Devices & services; sign in with
+your 3DVault account. Each printer becomes a device, and the **3DVault printer** dashboard card
+shows its camera, progress, spool and controls. See the integration's README for details.
+
 ## Options
 
 | Option | Meaning |
