@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.3
+
+- Same as 1.3.2, whose image didn't finish building. Includes the 1.3.1 and 1.3.2 changes.
+
 ## 1.3.2
 
 - Saving a Home Assistant switch confirms it was added, and says when an entity still needs choosing.
