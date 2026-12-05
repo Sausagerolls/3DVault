@@ -1,6 +1,6 @@
 """Tell Home Assistant where this 3DVault add-on is, so the 3DVault integration offers to set it up.
 
-Run by the entrypoint under the Supervisor. Sends only the address and port; signing in still
+Run by the entrypoint under the Supervisor. Sends only the address, port and server id; signing in still
 needs a 3DVault account.
 """
 
@@ -23,10 +23,12 @@ def main() -> None:
         try:
             info = httpx.get(f"{SUPERVISOR}/addons/self/info", headers=headers, timeout=10).json().get("data") or {}
             host = info.get("ip_address") or "127.0.0.1"
+            # The server's id, so Home Assistant sees one server however it was found.
+            sid = httpx.get(f"http://127.0.0.1:{port}/api/v1/auth/status", timeout=10).json().get("server_id")
             r = httpx.post(
                 f"{SUPERVISOR}/discovery",
                 headers=headers,
-                json={"service": "vault3d", "config": {"host": host, "port": port}},
+                json={"service": "vault3d", "config": {"host": host, "port": port, "id": sid}},
                 timeout=10,
             )
             r.raise_for_status()

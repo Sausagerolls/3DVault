@@ -14,3 +14,4 @@ pillow==11.1.0
 av==19.0.2
 cryptography==44.0.0
 paho-mqtt==2.1.0
+zeroconf==0.154.0

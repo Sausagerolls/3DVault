@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0
+
+- 3DVault announces itself on the local network, so Home Assistant's 3DVault integration finds
+  any 3DVault server, not only the add-on. The add-on and a server found both ways show once.
+- 3DVault integration 1.1.0: sets up servers found on the network.
+
 ## 1.4.0
 
 - New 3DVault integration for Home Assistant (install through HACS from this repository): each

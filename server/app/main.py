@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import api_auth, api_cameras, api_home, api_misc, api_models, api_print, api_printhost, api_spools
+from .announce import announcer
 from .config import settings
 from .db import create_schema, init_engine
 from .printing import manager
@@ -23,7 +24,9 @@ seed_defaults()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     manager.start()
+    await announcer.start(settings.port, app.version)
     yield
+    await announcer.stop()
 
 
 app = FastAPI(title="3DVault", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)

@@ -54,6 +54,10 @@ class VaultClient:
         self.token = token
         return token
 
+    async def status(self) -> dict:
+        """Server version and id. Needs no sign-in."""
+        return await self._request("GET", "/auth/status")
+
     async def me(self) -> dict:
         return await self._request("GET", "/auth/me")
 

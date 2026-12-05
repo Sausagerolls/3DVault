@@ -69,7 +69,10 @@ def _set_cookie(response: Response, raw: str) -> None:
 
 @router.get("/auth/status")
 def status(db: Session = Depends(get_db)):
-    return {"needs_setup": db.query(User).count() == 0, "version": "1.0.0"}
+    from .announce import server_id
+
+    # server_id lets clients such as Home Assistant recognise this server at any address.
+    return {"needs_setup": db.query(User).count() == 0, "version": "1.0.0", "server_id": server_id()}
 
 
 @router.post("/auth/setup", response_model=UserOut)

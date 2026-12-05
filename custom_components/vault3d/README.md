@@ -7,9 +7,10 @@ Brings the printers from a 3DVault server into Home Assistant, with a dashboard 
 1. In HACS, open the menu, choose **Custom repositories**, and add
    `https://github.com/Sausagerolls/3DVault` as an **Integration**.
 2. Install **3DVault** and restart Home Assistant.
-3. If 3DVault runs as a Home Assistant add-on, it's found by itself: open
-   **Settings > Devices & services** and set up the discovered 3DVault. Otherwise use
-   **Add integration > 3DVault** and enter its address, such as `http://192.168.1.20:8000`.
+3. 3DVault servers on the same network are found by themselves, wherever they run (a NAS,
+   Docker, or the Home Assistant add-on): open **Settings > Devices & services** and set up the
+   discovered 3DVault. A server on another network, or one with discovery turned off, can be
+   added with **Add integration > 3DVault** and its address, such as `http://192.168.1.20:8000`.
 4. Sign in with a 3DVault account. The password is only used once, to get a token for Home
    Assistant, and isn't stored. The token is listed under Settings > Account in 3DVault, where
    it can be revoked.

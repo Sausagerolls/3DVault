@@ -42,6 +42,8 @@ Build with `--build-arg WITH_STEP=false` to leave out STEP support. That saves a
 
 ### Remote access (Tailscale)
 
+3DVault announces itself on the local network (mDNS, as `_3dvault._tcp`), so Home Assistant's 3DVault integration finds it. This needs host networking (`--net=host`); set `VAULT_MDNS=false` to turn it off.
+
 Install Tailscale on the NAS. The library is then at `http://<nas-tailnet-name>:8000` from anywhere on your tailnet. If you use `tailscale serve` for HTTPS, set `VAULT_COOKIE_SECURE=true`.
 
 ## Run on Home Assistant
