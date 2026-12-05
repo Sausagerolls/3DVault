@@ -2,8 +2,9 @@
 ARG WITH_SLICER=true
 ARG ORCA_VERSION=2.4.2
 
-# ---- web build
-FROM node:22-alpine AS web
+# ---- web build. The bundle is the same on every platform, so it is built on the build
+# machine's own platform: npm under ARM emulation is very slow and can hang.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
