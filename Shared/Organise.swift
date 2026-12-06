@@ -24,6 +24,9 @@ struct NamePrompt: Identifiable {
     var initial = ""
     var action = "Create"
     let run: @MainActor (String) async throws -> Void
+    /// A second way to finish, shown as its own button, such as saving a smart collection for
+    /// all categories instead of the current one.
+    var alternate: (action: String, run: @MainActor (String) async throws -> Void)?
 }
 
 /// A destructive confirmation shown by MainView.
@@ -188,11 +191,25 @@ extension AppState {
         var q = query
         q.collectionId = nil
         q.trashed = false
-        prompt = NamePrompt(title: "New Smart Collection",
-                            message: "Saves the current search, section and filters. Matching models appear automatically.") { name in
+        let save: @MainActor (String, ModelQuery) async throws -> Void = { name, q in
             let c = try await client.createCollection(name: name, smartQuery: q.json)
             self.changed()
             open?(c.id)
+        }
+        // The category open in the sidebar is part of the query. Ask whether to keep it, since
+        // it isn't one of the filters the user picked in the filter menu.
+        if let id = q.categoryId {
+            let cat = id == -1 ? "Uncategorised" : categories.first { $0.id == id }?.name ?? "this category"
+            var all = q
+            all.categoryId = nil
+            prompt = NamePrompt(title: "New Smart Collection",
+                                message: "Saves the current search and filters. Matching models appear automatically. Choose whether it looks only in \(cat) or in every category.",
+                                action: "Only in \(cat)",
+                                run: { try await save($0, q) },
+                                alternate: ("All Categories", { try await save($0, all) }))
+        } else {
+            prompt = NamePrompt(title: "New Smart Collection",
+                                message: "Saves the current search and filters. Matching models appear automatically.") { try await save($0, q) }
         }
     }
 

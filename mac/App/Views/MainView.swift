@@ -277,6 +277,15 @@ private struct Prompts: ViewModifier {
                         do { try await p.run(n) } catch { state.report(error) }
                     }
                 }
+                if let alt = p.alternate {
+                    Button(alt.action) {
+                        let n = name.trimmingCharacters(in: .whitespaces)
+                        guard !n.isEmpty else { return }
+                        Task {
+                            do { try await alt.run(n) } catch { state.report(error) }
+                        }
+                    }
+                }
             } message: { p in
                 if !p.message.isEmpty { Text(p.message) }
             }
