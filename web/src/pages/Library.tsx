@@ -128,15 +128,20 @@ export default function Library({ preset = {}, title = "Library" }: { preset?: F
   );
 
   const saveSmart = async () => {
-    const name = window.prompt("Name this smart collection");
-    if (!name) return;
     const { collection_id: _c, ...rest } = userFilters;
+    // Name every filter being saved, since a category picked earlier is easy to miss.
+    const rules = activeChips(rest, cats, printers.data, collections.data).map((c) => c.label).join(" and ");
+    const name = window.prompt(`Name this smart collection.\n\nIt will show models matching: ${rules}`);
+    if (!name) return;
     await api("/collections", { method: "POST", json: { name, kind: "smart", query: rest } });
     qc.invalidateQueries({ queryKey: ["collections"] });
     toast(`Saved “${name}”`);
   };
 
   const chips = activeChips(userFilters, cats, printers.data, collections.data);
+  // A smart collection being viewed: its saved filters, shown so an empty result can be explained.
+  const smart = collections.data?.find((c) => c.kind === "smart" && String(c.id) === userFilters.collection_id);
+  const smartRules = smart ? activeChips(smart.query, cats, printers.data, collections.data).map((c) => c.label) : [];
 
   return (
     <HoverStageProvider>
@@ -205,6 +210,11 @@ export default function Library({ preset = {}, title = "Library" }: { preset?: F
             {uploads && (
               <p className="dim" style={{ marginTop: 0 }}>
                 Prints sent to a printer from a slicer or the apps. They stay out of the library. Open one and choose Add to Library to keep it there.
+              </p>
+            )}
+            {smart && (
+              <p className="dim" style={{ marginTop: 0 }}>
+                Smart collection: models matching {smartRules.length ? smartRules.join(" and ") : "anything"}. To change it, set the filters you want and save a new one, then delete this one in Settings > Collections.
               </p>
             )}
             {list.error && <div className="error-box">{(list.error as Error).message}</div>}

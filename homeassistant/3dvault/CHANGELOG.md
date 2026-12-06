@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1
+
+- Saving a smart collection lists every filter it will keep, and a smart collection shows the
+  filters it matches, so one that matches nothing can be explained (such as a category that was
+  still selected when it was saved).
+
 ## 1.5.0
 
 - 3DVault announces itself on the local network, so Home Assistant's 3DVault integration finds
