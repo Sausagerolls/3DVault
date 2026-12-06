@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.2
+
+- 1.5.1 didn't build; this is the same release.
+
 ## 1.5.1
 
 - Saving a smart collection lists every filter it will keep, and a smart collection shows the

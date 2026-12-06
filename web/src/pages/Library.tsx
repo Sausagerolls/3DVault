@@ -214,7 +214,7 @@ export default function Library({ preset = {}, title = "Library" }: { preset?: F
             )}
             {smart && (
               <p className="dim" style={{ marginTop: 0 }}>
-                Smart collection: models matching {smartRules.length ? smartRules.join(" and ") : "anything"}. To change it, set the filters you want and save a new one, then delete this one in Settings > Collections.
+                Smart collection: models matching {smartRules.length ? smartRules.join(" and ") : "anything"}. To change it, set the filters you want and save a new one, then delete this one in Settings &gt; Collections.
               </p>
             )}
             {list.error && <div className="error-box">{(list.error as Error).message}</div>}
