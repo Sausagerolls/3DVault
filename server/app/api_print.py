@@ -75,6 +75,12 @@ def _machine_out(db: Session, m: Machine) -> dict:
     warnings = spools.queue_warnings(db, m, active, waiting)
     spool = spools.loaded(db, m)
     driver = DRIVERS.get(m.kind)
+    switches = homeassistant.switches_out(db, m)
+    status = (s or Status(state="offline", message="Disabled")).as_dict()
+    # A printer switched off at the plug keeps looking online until its connection times out,
+    # which can take minutes. Its power switch says so at once.
+    if any(w["role"] == "power" and w["on"] is False for w in switches):
+        status = Status(state="offline", message="Switched off").as_dict()
     return {
         "id": m.id,
         "name": m.name,
@@ -98,7 +104,7 @@ def _machine_out(db: Session, m: Machine) -> dict:
         "has_camera": bool(driver and driver.has_camera),
         "cameras": machine_cameras(db, m.id),
         "formats": sorted(driver.formats) if driver else [],
-        "status": (s or Status(state="offline", message="Disabled")).as_dict(),
+        "status": status,
         "active_job": _job_out(active) if active else None,
         "queued": len(waiting),
         # Slicer estimates for the waiting prints added up, and how many had none.
@@ -106,7 +112,7 @@ def _machine_out(db: Session, m: Machine) -> dict:
         "queue_unknown": sum(1 for e in estimates if not e),
         "spool": spools.spool_out(db, spool),
         # Home Assistant switches attached to the printer, with their state.
-        "switches": homeassistant.switches_out(db, m),
+        "switches": switches,
         "currency": spools.currency(db),
         # Filament and cost the waiting prints need from the loaded spool.
         "queue_g": round(sum(spools.job_filament(j, spool.diameter if spool else 1.75)[0] or 0 for j in waiting), 1),

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.3
+
+- A printer whose power switch is off shows as offline ("Switched off") straight away, in the
+  apps, the web app and Home Assistant, instead of looking online until its connection times out.
+- 3DVault integration 1.1.1: the dashboard card loads even when 3DVault was slow to answer while
+  Home Assistant started, which showed "Custom element not found: vault3d-card".
+
 ## 1.5.2
 
 - 1.5.1 didn't build; this is the same release.

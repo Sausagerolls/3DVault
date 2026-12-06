@@ -9,7 +9,9 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_URL, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
 
 from .api import VaultClient
 from .const import CARD_URL, CONF_TOKEN, DOMAIN
@@ -18,6 +20,8 @@ from .coordinator import VaultCoordinator
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SELECT, Platform.CAMERA]
 
 type VaultConfigEntry = ConfigEntry[VaultCoordinator]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def _register_card(hass: HomeAssistant) -> None:
@@ -32,12 +36,18 @@ async def _register_card(hass: HomeAssistant) -> None:
     add_extra_js_url(hass, f"{CARD_URL}?v={version}")
 
 
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    # The card is registered when the integration loads, before any server is reached, so it is
+    # on every dashboard even while 3DVault is slow or unreachable at start-up.
+    await _register_card(hass)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: VaultConfigEntry) -> bool:
     client = VaultClient(async_get_clientsession(hass), entry.data[CONF_URL], entry.data[CONF_TOKEN])
     coordinator = VaultCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
-    await _register_card(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
