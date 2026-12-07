@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -146,6 +147,9 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // Back closes the confirmation and nothing else. Without this the screen's own Back
+    // handler also ran, so Back on a printer's confirmation switched to the library.
+    BackHandler(onBack = onDismiss)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
