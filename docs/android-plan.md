@@ -106,17 +106,17 @@ Taken from the iOS app (`ios/App`, `Shared`, `VaultKit`, `ios/Widgets`, `ios/Sha
 
 ### Releases
 - Every `v*` tag already makes a GitHub release (the add-on and HACS use them). A new job in
-  `.github/workflows/android.yml` builds a signed release APK for the same tag and attaches
-  `3DVault-<version>.apk` and `3DVault-<version>.apk.sha256` to that release. One version number
+  `android/release.sh vX.Y.Z`, run on the Mac at that tag, builds the signed release APK and
+  attaches `3DVault-<version>.apk` and `3DVault-<version>.apk.sha256` to that release. One version number
   covers the server, add-on, integration and Android app.
 - `versionName` comes from the tag; `versionCode` is computed from it (for example
   1.7.0 = 10700), so every release is an upgrade.
-- A tag can also be built by hand with `workflow_dispatch` to re-attach an APK.
+- Running the script again re-attaches the APK (`--clobber`).
 
 ### Signing key
 - One release key, made once with `keytool`, kept by you and backed up somewhere safe (a password
-  manager). It goes into GitHub Actions secrets (keystore as base64, plus its passwords) and
-  never into the repository.
+  manager). It stays on the Mac (`~/Library/Android-tools/release`) and never goes to GitHub,
+  neither the repository nor Actions secrets, so releases are signed locally.
 - If it is lost, installed copies can't be updated and everyone must uninstall and reinstall.
 
 ### In the app

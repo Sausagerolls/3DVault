@@ -7,7 +7,7 @@
   pages and a Printers tab with cameras, progress, pause, stop, power off after print and Home
   Assistant switches.
 - The Android app updates itself from GitHub releases: it checks once a day, and Settings >
-  Updates checks now. Each download is checked against its checksum and the app's signing key
+  Updates checks now. Releases are signed on the maintainer's Mac, never on GitHub. Each download is checked against its checksum and the app's signing key
   before it installs.
 - No server changes.
 

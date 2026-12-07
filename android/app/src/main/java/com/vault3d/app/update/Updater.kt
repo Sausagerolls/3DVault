@@ -52,7 +52,7 @@ sealed interface UpdateState {
 
 /**
  * Updates from this repository's GitHub releases, with no store involved. CI attaches
- * `3DVault-<version>.apk` and its `.sha256` to every `v*` release (.github/workflows/android.yml).
+ * `3DVault-<version>.apk` and its `.sha256` to every `v*` release (android/release.sh).
  *
  * Before installing, the download is checked against its checksum and must be signed with the
  * same certificate as this app. Android also refuses an update signed with another key.

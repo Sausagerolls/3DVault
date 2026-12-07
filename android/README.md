@@ -33,8 +33,9 @@ so the app shares one version number with the server and add-on. `versionCode` i
 major × 10000 + minor × 100 + patch.
 
 Release builds are signed only when `VAULT_KEYSTORE`, `VAULT_KEYSTORE_PASSWORD`,
-`VAULT_KEY_ALIAS` and `VAULT_KEY_PASSWORD` are set. CI sets them from repository secrets; the key
-is never committed.
+`VAULT_KEY_ALIAS` and `VAULT_KEY_PASSWORD` are set. `release.sh vX.Y.Z` sets them from the key
+kept on the Mac, builds the tag, checks the signing certificate and attaches the APK to the
+GitHub release. The key never goes to GitHub.
 
 ## Layout
 
