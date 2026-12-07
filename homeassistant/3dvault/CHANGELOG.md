@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.0
+
+- The web app works better on phones: the pages are in a tab bar along the bottom, the search
+  fills the top bar, a model's name and Print button come straight after its preview, dialogs
+  open from the bottom, wide tables scroll sideways, and the plate editor puts its settings
+  below the 3D view.
+- On touch screens, buttons and fields are larger, the select box shows on every model card, and
+  fields no longer zoom the page when tapped.
+- It can be added to the home screen and opens full screen.
+
 ## 1.6.0
 
 - Power off after this print: a button on each printer with a Home Assistant power switch, in the

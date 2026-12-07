@@ -129,7 +129,7 @@ function Shell() {
       <header className="topbar">
         <NavLink to="/" className="brand">
           <img src={`${ROOT}/favicon.svg`} alt="" />
-          3DVault
+          <span className="brand-name">3DVault</span>
         </NavLink>
         <div className="search">
           <Icon name="search" />
@@ -143,7 +143,7 @@ function Shell() {
             onKeyDown={(e) => e.key === "Escape" && (setSearch(""), submitSearch(""))}
           />
         </div>
-        <nav>
+        <nav className="tabbar">
           <NavLink to="/" end>
             <Icon name="grid" />
             <span className="label">Library</span>
@@ -163,7 +163,7 @@ function Shell() {
           </NavLink>
           <NavLink to="/uploads" title="Prints sent to a printer from a slicer or the apps, kept apart from the library">
             <Icon name="folder" />
-            <span className="label">Print Uploads</span>
+            <span className="label" data-short="Prints">Print Uploads</span>
           </NavLink>
           <NavLink to="/upload">
             <Icon name="upload" />
@@ -175,7 +175,7 @@ function Shell() {
           </NavLink>
         </nav>
         <span className="spacer" />
-        <span className="dim ellipsis" title={user.username}>
+        <span className="dim ellipsis only-desktop" title={user.username}>
           {user.display_name}
         </span>
         <button className="ghost icon" onClick={logout} title="Sign out">

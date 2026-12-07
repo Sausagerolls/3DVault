@@ -92,7 +92,7 @@ export default function ModelPage() {
 
   return (
     <div className="model-page">
-      <div className="col" style={{ gap: 0, minWidth: 0 }}>
+      <div className="col model-main" style={{ gap: 0, minWidth: 0 }}>
         <ModelViewer file={active} />
         {visualFiles.length > 1 && (
           <div className="filmstrip">

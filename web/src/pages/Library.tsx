@@ -197,6 +197,7 @@ export default function Library({ preset = {}, title = "Library" }: { preset?: F
               min={140}
               max={340}
               value={cardW}
+              className="only-desktop"
               style={{ width: 90 }}
               title="Card size"
               onChange={(e) => {

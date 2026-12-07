@@ -411,6 +411,89 @@ table.list input, table.list select { min-height: 28px; padding: 3px 8px; }
 }
 @media (min-width: 901px) { .only-mobile { display: none !important; } }
 
+/* Phones: the navigation moves to a tab bar along the bottom, like a native app. */
+@media (max-width: 700px) {
+  :root { --tabbar-h: calc(54px + env(safe-area-inset-bottom)); }
+  .only-desktop { display: none !important; }
+  .shell { grid-template-rows: calc(52px + env(safe-area-inset-top)) 1fr; padding-bottom: var(--tabbar-h); }
+  .topbar { gap: 8px; padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); }
+  .brand-name { display: none; }
+  .topbar .search { max-width: none; }
+  .topbar .spacer { display: none; }
+  .topbar nav.tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    height: var(--tabbar-h); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    gap: 0; background: var(--bg-raised); border-top: 1px solid var(--border);
+  }
+  .topbar nav.tabbar a {
+    flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 2px;
+    padding: 4px 0; border-radius: 0; position: relative; color: var(--text-faint);
+  }
+  .topbar nav.tabbar a:hover { background: none; }
+  .topbar nav.tabbar a.active { background: none; color: var(--accent); }
+  .topbar nav.tabbar a span.label { display: block; font-size: 10px; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar nav.tabbar a span.label[data-short] { font-size: 0; }
+  .topbar nav.tabbar a span.label[data-short]::after { content: attr(data-short); font-size: 10px; }
+  .topbar nav.tabbar .badge { position: absolute; top: 3px; left: calc(50% + 6px); font-size: 10px; line-height: 15px; padding: 0 5px; }
+  .sidebar.open { top: calc(52px + env(safe-area-inset-top)); bottom: var(--tabbar-h); }
+
+  .page { padding: 12px; }
+  .toolbar { padding: 8px 12px; gap: 6px; }
+  .toolbar h2 { font-size: 16px; }
+  .grid-wrap { padding: 12px 12px 90px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(min(140px, 40%), 1fr)); gap: 10px; }
+  .mcard .sub > span:first-child { white-space: nowrap; flex: none; }
+  .model-page { padding: 12px; gap: 16px; }
+  /* The name, print button and details come straight after the viewer, then the files. */
+  .model-page { display: flex; flex-direction: column; }
+  .model-page > * { flex: none; min-width: 0; }
+  .model-main { display: contents; }
+  .model-main > * { order: 2; flex: none; min-width: 0; }
+  .model-main > .viewer-box, .model-main > .filmstrip { order: 0; }
+  .model-page > .side-col { order: 1; }
+  .model-main > section.panel { margin-top: 0 !important; }
+  .kv { grid-template-columns: 96px 1fr; }
+  .panel { padding: 12px; }
+  .bulkbar { bottom: 10px; max-width: calc(100% - 20px); }
+  .toast-stack { left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + 10px); }
+  .toast { max-width: none; }
+  .modal-back { align-items: flex-end; padding: 0; }
+  .modal, .modal.wide { max-width: none; max-height: 92dvh; border-radius: 14px 14px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .popover { min-width: 0 !important; max-width: calc(100vw - 24px); }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
+  .tabs button { flex: none; }
+  /* Wide tables scroll sideways instead of squashing or pushing the page wider. */
+  table.list { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .camera-full button.camera-close { top: calc(12px + env(safe-area-inset-top)); right: 12px; }
+  .camera-feeds.large { top: calc(12px + env(safe-area-inset-top)); left: 12px; }
+  .camera-info { left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); }
+
+  /* Plate editor: the 3D view on top, the settings below it. */
+  .prepare { padding-top: env(safe-area-inset-top); }
+  .prepare-bar { padding: 6px 10px; }
+  .prepare-main { flex-direction: column; }
+  .prepare-view { flex: none; height: 45dvh; }
+  .prepare-panel { width: auto; flex: 1; min-height: 0; border-left: 0; border-top: 1px solid var(--border); padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .prepare-setting { grid-template-columns: minmax(0, 1fr) minmax(120px, 48%); }
+  .prepare-brush { bottom: 8px; left: 8px; }
+}
+
+/* Touch screens: bigger targets, no hover-only controls, and no zoom when a field is focused. */
+@media (hover: none) and (pointer: coarse) {
+  button, .btn { min-height: 38px; }
+  button.small { min-height: 32px; }
+  button.icon { width: 38px; }
+  .chip button { min-height: 0; width: 22px; height: 22px; }
+  .stars button { width: 32px; height: 32px; min-height: 0; }
+  .prepare button.prepare-reset { min-height: 0; width: 28px; height: 28px; }
+  .tabs button { min-height: 42px; }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px; min-height: 38px; }
+  input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; }
+  .facet { min-height: 38px; }
+  .mcard .select-box { display: flex; width: 26px; height: 26px; opacity: 0.85; }
+  .mcard:hover { border-color: var(--border); }
+}
+
 /* 3D plate editor */
 .prepare { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg-sunken); }
 .prepare-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-raised); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
