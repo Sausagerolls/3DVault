@@ -338,6 +338,9 @@ class Machine(Base):
     cycler_left: Mapped[int] = mapped_column(Integer, default=0)
     # A print finished on the plate, so the cycler swaps it before the next print starts.
     swap_pending: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Turn the printer's power switches off once the current print ends, even with prints
+    # waiting in the queue, which then wait until it's back on. Cleared once it's off.
+    power_off_after: Mapped[bool] = mapped_column(Boolean, default=False)
     # The spool loaded on the printer. Each print 3DVault runs takes its filament off it.
     spool_id: Mapped[int | None] = mapped_column(ForeignKey("spools.id", ondelete="SET NULL"), nullable=True)
     spool_loaded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

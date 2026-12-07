@@ -113,6 +113,8 @@ def _machine_out(db: Session, m: Machine) -> dict:
         "spool": spools.spool_out(db, spool),
         # Home Assistant switches attached to the printer, with their state.
         "switches": switches,
+        # Power switches go off once the current print ends (see api_home.power_off_after).
+        "power_off_after": m.power_off_after,
         "currency": spools.currency(db),
         # Filament and cost the waiting prints need from the loaded spool.
         "queue_g": round(sum(spools.job_filament(j, spool.diameter if spool else 1.75)[0] or 0 for j in waiting), 1),

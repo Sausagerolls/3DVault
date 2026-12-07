@@ -82,6 +82,8 @@ SENSORS: tuple[VaultSensorDescription, ...] = (
             "alerts": [a.get("text") or a.get("code") for a in (m.get("status") or {}).get("alerts") or []],
             "machine_id": m.get("id"),
             "switches": [w["entity_id"] for w in m.get("switches") or []],
+            # The card asks before turning these off.
+            "power_switches": [w["entity_id"] for w in m.get("switches") or [] if w.get("role") == "power"],
             "cameras": len(m.get("cameras") or []) + (1 if m.get("has_camera") else 0),
         },
     ),

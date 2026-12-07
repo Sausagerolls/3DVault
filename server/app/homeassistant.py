@@ -172,10 +172,20 @@ def busy(db: Session, machine_id: int) -> bool:
 # ---------------------------------------------------------------- auto-off
 
 
+def has_power(db: Session, machine_id: int) -> bool:
+    return db.query(HomeSwitch).filter(HomeSwitch.machine_id == machine_id, HomeSwitch.role == "power").count() > 0
+
+
 def print_ended(db: Session, machine: Machine) -> None:
-    """Start the auto-off countdown on the printer's switches that have it."""
-    for w in db.query(HomeSwitch).filter(HomeSwitch.machine_id == machine.id, HomeSwitch.auto_off.is_(True)):
-        w.off_at = utcnow() + timedelta(minutes=max(0, w.auto_off_minutes))
+    """Start the auto-off countdown on the printer's switches that have it.
+
+    "Power off after this print" turns the power switches off as soon as the nozzle has cooled.
+    """
+    for w in db.query(HomeSwitch).filter(HomeSwitch.machine_id == machine.id):
+        if machine.power_off_after and w.role == "power":
+            w.off_at = utcnow()
+        elif w.auto_off:
+            w.off_at = utcnow() + timedelta(minutes=max(0, w.auto_off_minutes))
 
 
 def run_auto_off(db: Session, nozzle_of) -> None:
@@ -186,13 +196,19 @@ def run_auto_off(db: Session, nozzle_of) -> None:
     """
     due = db.query(HomeSwitch).filter(HomeSwitch.off_at.isnot(None)).all()
     for w in due:
+        machine = db.get(Machine, w.machine_id)
+        forced = bool(machine and machine.power_off_after and w.role == "power")
         if busy(db, w.machine_id):
+            # A new print started, so the countdown, and "power off after this print", no longer apply.
             w.off_at = None
+            if forced:
+                machine.power_off_after = False
             continue
         if w.off_at > utcnow():
             continue
-        # Prints waiting for the bed to be cleared would fail to send to a printer that's off.
-        if db.query(PrintJob).filter(PrintJob.machine_id == w.machine_id, PrintJob.state == "queued").count():
+        # Prints waiting for the bed to be cleared would fail to send to a printer that's off,
+        # unless the user asked for it to be turned off regardless.
+        if not forced and db.query(PrintJob).filter(PrintJob.machine_id == w.machine_id, PrintJob.state == "queued").count():
             continue
         nozzle = nozzle_of(w.machine_id)
         if nozzle is not None and nozzle >= COOL_NOZZLE_C:
@@ -201,8 +217,12 @@ def run_auto_off(db: Session, nozzle_of) -> None:
             set_state(db, w.entity_id, False)
             log.info("turned off %s for printer %s after its print", w.entity_id, w.machine_id)
             w.off_at = None
+            if forced:
+                machine.power_off_after = False
         except HomeAssistantError as e:
             # Tried again next cycle; give up after an hour so it doesn't retry forever.
             if w.off_at < utcnow() - timedelta(hours=1):
                 log.warning("gave up turning off %s: %s", w.entity_id, e)
                 w.off_at = None
+                if forced:
+                    machine.power_off_after = False

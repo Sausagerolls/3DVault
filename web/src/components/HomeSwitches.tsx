@@ -23,9 +23,16 @@ export function SwitchToggles({ m }: { m: Machine }) {
   if (!m.switches?.length) return null;
   const flip = async (w: HomeSwitch) => {
     const on = !w.on;
+    // Ask before cutting a printer's power, so it isn't switched off by accident.
+    let force = false;
+    if (!on && w.role === "power") {
+      const printing = ["preparing", "printing", "paused"].includes(m.status.state);
+      if (!window.confirm(printing ? `${m.name} is printing. Turn ${w.name} off anyway? The print will be ruined.` : `Turn ${w.name} off?`)) return;
+      force = true;
+    }
     setBusy(w.id);
     try {
-      await api(`/switches/${w.id}/state`, { method: "PUT", json: { on } });
+      await api(`/switches/${w.id}/state`, { method: "PUT", json: { on, force } });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && window.confirm(`${e.message}\n\nTurn ${w.name} off anyway?`)) {
         try {

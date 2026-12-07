@@ -123,6 +123,11 @@
       "printer_camera": {
         "name": "Camera"
       }
+    },
+    "switch": {
+      "power_off_after": {
+        "name": "Power off after print"
+      }
     }
   }
 }

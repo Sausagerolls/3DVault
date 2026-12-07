@@ -320,15 +320,25 @@ class Vault3dCard extends HTMLElement {
       ["button.resume", "Resume", "on"],
       ["button.stop", "Stop", "danger"],
       ["button.bed_cleared", "Bed cleared", "warn"],
-    ].filter(([k]) => st(k) && st(k).attributes.usable);
-    const ctrlKey = controls.map((c) => c[0]).join();
+      ["switch.power_off_after", st("switch.power_off_after")?.state === "on" ? "Powering off after print" : "Power off after print", st("switch.power_off_after")?.state === "on" ? "on" : ""],
+    ].filter(([k]) => st(k) && st(k).state !== "unavailable" && st(k).attributes.usable);
+    const ctrlKey = controls.map((c) => c[0] + c[1]).join();
     if (ctrlKey !== this._ctrlKey) {
       this._ctrlKey = ctrlKey;
       el.controls.innerHTML = controls.map(([k, label, cls]) => `<button class="${cls}" data-k="${k}">${esc(label)}</button>`).join("");
       el.controls.querySelectorAll("button").forEach((b) =>
         b.addEventListener("click", () => {
-          if (b.dataset.k === "button.stop" && !confirm("Stop this print? It can't be resumed.")) return;
-          this._hass.callService("button", "press", { entity_id: ids[b.dataset.k] });
+          const k = b.dataset.k;
+          if (k === "switch.power_off_after") {
+            const on = this._state(ids[k])?.state === "on";
+            const queued = Number(this._state(ids["sensor.queue_length"])?.state) || 0;
+            if (!on && !confirm(`Turn the printer off when this print ends?${queued ? ` The ${queued} waiting in the queue won't start until it's back on.` : ""}`)) return;
+            this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: ids[k] });
+            return;
+          }
+          if (k === "button.pause" && !confirm("Pause this print?")) return;
+          if (k === "button.stop" && !confirm("Stop this print? It can't be resumed.")) return;
+          this._hass.callService("button", "press", { entity_id: ids[k] });
         }),
       );
     }
@@ -341,7 +351,10 @@ class Vault3dCard extends HTMLElement {
     el.switches.querySelectorAll("button").forEach((b) =>
       b.addEventListener("click", () => {
         const s = this._state(b.dataset.e);
-        if (s && s.state === "on" && active && /power|plug|printer/i.test(b.dataset.e + (s.attributes.friendly_name || "")) && !confirm("The printer is printing. Turn this off anyway?")) return;
+        // Ask before cutting the printer's power, so it isn't switched off by accident.
+        const power = (stateObj.attributes.power_switches || []).includes(b.dataset.e);
+        const name = s?.attributes.friendly_name || b.dataset.e;
+        if (s && s.state === "on" && power && !confirm(active ? `The printer is printing. Turn ${name} off anyway? The print will be ruined.` : `Turn ${name} off?`)) return;
         this._hass.callService("homeassistant", s && s.state === "on" ? "turn_off" : "turn_on", { entity_id: b.dataset.e });
       }),
     );

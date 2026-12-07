@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0
+
+- Power off after this print: a button on each printer with a Home Assistant power switch, in the
+  apps, the web app and the Home Assistant card. When the print ends and the nozzle has cooled,
+  the printer is turned off, even with prints waiting in the queue, which wait until it's back on.
+- Pause, stop, and turning a printer's power switch off ask first, everywhere.
+- 3DVault integration 1.2.0: a "Power off after print" switch for each printer.
+
 ## 1.5.3
 
 - A printer whose power switch is off shows as offline ("Switched off") straight away, in the

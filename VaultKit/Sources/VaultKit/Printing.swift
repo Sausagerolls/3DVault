@@ -97,6 +97,10 @@ public struct Machine: Codable, Hashable, Identifiable, Sendable {
     public let queueWarnings: Int?
     /// Home Assistant switches attached to the printer. Older servers leave it out.
     public let switches: [HomeSwitch]?
+    /// The power switches go off once the current print ends. Older servers leave it out.
+    public let powerOffAfter: Bool?
+
+    public var hasPowerSwitch: Bool { switches?.contains { $0.role == "power" } ?? false }
 }
 
 /// A Home Assistant switch, light, fan or toggle attached to a printer.
@@ -564,6 +568,11 @@ extension APIClient {
 
     /// Turns a Home Assistant switch on or off. A power switch answers 409 while the printer
     /// is printing, unless forced.
+    /// Turn the printer's power switches off once the current print ends, even with prints queued.
+    public func setPowerOffAfter(_ machineId: Int, _ on: Bool) async throws {
+        _ = try await send("machines/\(machineId)/power-off-after", method: "PUT", json: ["on": .bool(on)])
+    }
+
     public func setSwitch(_ id: Int, on: Bool, force: Bool = false) async throws {
         _ = try await send("switches/\(id)/state", method: "PUT", json: ["on": .bool(on), "force": .bool(force)])
     }

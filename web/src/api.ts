@@ -155,6 +155,7 @@ export type Machine = {
   queue_warnings?: number;
   /** Home Assistant switches attached to the printer. Older servers leave it out. */
   switches?: HomeSwitch[];
+  power_off_after?: boolean;
 };
 /** A Home Assistant switch, light, fan or toggle attached to a printer. */
 export type HomeSwitch = {

@@ -181,6 +181,9 @@ class PrintManager:
             return
         # A printer stays "failed" after a failed or cancelled print until it starts another,
         # so once the bed is cleared that counts as ready too.
+        # Waiting to be switched off after its print: nothing more is started.
+        if active is None and machine.power_off_after:
+            return
         if (active is None and machine.needs_clear and machine.swap_pending and machine.plate_cycler
                 and machine.cycler_left > 0 and s.state in ("idle", "finished")):
             self._start_swap(db, machine)

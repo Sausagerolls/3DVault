@@ -137,6 +137,8 @@ private struct PrinterCard: View {
     let machine: Machine
     let open: (Int) -> Void
     let refresh: () async -> Void
+    @State private var confirmPause = false
+    @State private var confirmPowerOff = false
     @State private var confirmCancel = false
     @State private var busy = false
     @State private var alarmError: String?
@@ -212,12 +214,23 @@ private struct PrinterCard: View {
                         Button { control("resume") } label: { Label("Resume", systemImage: "play.fill") }
                             .buttonStyle(.borderedProminent)
                     } else {
-                        Button { control("pause") } label: { Label("Pause", systemImage: "pause.fill") }
+                        Button { confirmPause = true } label: { Label("Pause", systemImage: "pause.fill") }
                             .buttonStyle(.bordered)
                             .disabled(s.state != "printing")
                     }
                     Button(role: .destructive) { confirmCancel = true } label: { Label("Stop", systemImage: "stop.fill") }
                         .buttonStyle(.bordered)
+                    if machine.hasPowerSwitch {
+                        let on = machine.powerOffAfter == true
+                        Button {
+                            if on { setPowerOffAfter(false) } else { confirmPowerOff = true }
+                        } label: {
+                            Label(on ? "Powering Off After" : "Power Off After", systemImage: on ? "power.circle.fill" : "power")
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(on ? .orange : nil)
+                        .help(on ? "Turns off once this print ends. Click to keep it on." : "Turn the printer off once this print ends and the nozzle has cooled")
+                    }
                     #if os(iOS)
                     Spacer()
                     alarmButton(job)
@@ -311,6 +324,16 @@ private struct PrinterCard: View {
         }
         .padding(16)
         .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 16))
+        .confirmationDialog("Pause this print?", isPresented: $confirmPause, titleVisibility: .visible) {
+            Button("Pause Print") { control("pause") }
+        }
+        .confirmationDialog("Turn \(machine.name) off when this print ends?", isPresented: $confirmPowerOff, titleVisibility: .visible) {
+            Button("Power Off After This Print") { setPowerOffAfter(true) }
+        } message: {
+            Text(machine.queued > 0
+                 ? "It turns off once the nozzle has cooled. The \(machine.queued) waiting in the queue won't start until it's back on."
+                 : "It turns off once the nozzle has cooled.")
+        }
         .confirmationDialog("Stop this print?", isPresented: $confirmCancel, titleVisibility: .visible) {
             Button("Stop Print", role: .destructive) { control("cancel") }
         } message: {
@@ -396,6 +419,11 @@ private struct PrinterCard: View {
 
     private func control(_ action: String) {
         run { try await $0.control(machine: machine.id, action) }
+    }
+
+    private func setPowerOffAfter(_ on: Bool) {
+        let id = machine.id
+        run { try await $0.setPowerOffAfter(id, on) }
     }
 
     private static let printFileTypes: [UTType] = {

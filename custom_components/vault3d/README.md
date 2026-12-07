@@ -24,6 +24,9 @@ Each printer becomes a device with:
   and percent left on the spool.
 - **Binary sensors:** online, bed needs clearing, problem.
 - **Buttons:** pause, resume, stop, bed cleared.
+- **Switch:** power off after print, for printers with a power switch attached in 3DVault. Turn
+  it on during a print and 3DVault turns the printer off when the print ends and the nozzle has
+  cooled, even with prints waiting in the queue. It turns itself off once the printer is off.
 - **Select:** the loaded spool, from 3DVault's spool library.
 - **Cameras:** the printer's camera and any network cameras attached to it in 3DVault. 3DVault
   shares one connection to each camera, so watching in Home Assistant doesn't take the stream
@@ -42,7 +45,8 @@ show_camera: true
 
 The card shows the live camera, progress, time left and finish time, temperatures, cost, the
 spool with a picker to change it, the controls that apply now (pause, resume, stop, bed
-cleared), and the Home Assistant switches attached to the printer in 3DVault.
+cleared, power off after print), and the Home Assistant switches attached to the printer in
+3DVault. Pause, stop, power off after print, and turning a power switch off ask first.
 
 ## Automation ideas
 

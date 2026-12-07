@@ -52,7 +52,15 @@ struct HomeSwitchesRow: View {
     }
 
     private func flip(_ w: HomeSwitch) {
-        send(w, on: !(w.on ?? false), force: false)
+        let on = !(w.on ?? false)
+        // Ask before cutting a printer's power, so it isn't switched off by accident.
+        if !on && w.role == "power" {
+            let printing = ["preparing", "printing", "paused"].contains(machine.status.state)
+            confirmMessage = printing ? "\(machine.name) is printing. Turning it off ruins the print." : "\(machine.name) turns off."
+            confirmOff = w
+            return
+        }
+        send(w, on: on, force: false)
     }
 
     private func send(_ w: HomeSwitch, on: Bool, force: Bool) {

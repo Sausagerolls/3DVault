@@ -17,7 +17,7 @@ from .api import VaultClient
 from .const import CARD_URL, CONF_TOKEN, DOMAIN
 from .coordinator import VaultCoordinator
 
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SELECT, Platform.CAMERA]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SELECT, Platform.SWITCH, Platform.CAMERA]
 
 type VaultConfigEntry = ConfigEntry[VaultCoordinator]
 

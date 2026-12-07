@@ -195,9 +195,10 @@ function PrinterCard({ m }: { m: Machine }) {
             {s.state === "paused" ? (
               <button className="small primary" onClick={() => act("resume")}>Resume</button>
             ) : (
-              <button className="small" disabled={s.state !== "printing"} onClick={() => act("pause")}>Pause</button>
+              <button className="small" disabled={s.state !== "printing"} onClick={() => act("pause", "Pause this print?")}>Pause</button>
             )}
             <button className="small danger" onClick={() => act("cancel", "Stop this print? It can't be resumed.")}>Stop</button>
+            <PowerOffAfter m={m} />
           </div>
         </div>
       ) : (
@@ -939,5 +940,27 @@ export function LayerPreview({ fileId, plate, bed }: { fileId: number; plate: nu
       </div>
       <input type="range" min={0} max={Math.max(0, s.layers - 1)} value={index} onChange={(e) => setIndex(Number(e.target.value))} />
     </div>
+  );
+}
+
+/** Turns the printer's power switches off once the current print ends, even with prints queued. */
+function PowerOffAfter({ m }: { m: Machine }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  if (!m.switches?.some((w) => w.role === "power")) return null;
+  const on = !!m.power_off_after;
+  const flip = async () => {
+    if (!on && !window.confirm(`Turn ${m.name} off when this print ends?${m.queued ? ` The ${m.queued} waiting in the queue won't start until it's back on.` : ""}`)) return;
+    try {
+      await api(`/machines/${m.id}/power-off-after`, { method: "PUT", json: { on: !on } });
+      qc.invalidateQueries({ queryKey: ["machines"] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  return (
+    <button className={`small ${on ? "primary" : ""}`} onClick={flip} title={on ? "Click to keep it on after this print" : "Turn the power off once this print ends and the nozzle has cooled"}>
+      {on ? "Powering off after this print ✓" : "Power off after this print"}
+    </button>
   );
 }

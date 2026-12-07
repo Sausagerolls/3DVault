@@ -130,7 +130,35 @@ def set_switch(switch_id: int, body: StateIn, db: Session = Depends(get_db), use
         ha.set_state(db, w.entity_id, body.on)
     except ha.HomeAssistantError as e:
         _fail(e)
-    # Switched by hand, so any auto-off countdown no longer applies.
+    # Switched by hand, so any auto-off countdown, and "power off after this print", no longer apply.
     w.off_at = None
+    if w.role == "power":
+        m = db.get(Machine, w.machine_id)
+        if m:
+            m.power_off_after = False
     db.commit()
     return ha.switches_out(db, db.get(Machine, w.machine_id))
+
+
+class PowerOffAfterIn(BaseModel):
+    on: bool
+
+
+@router.put("/machines/{machine_id}/power-off-after")
+def power_off_after(machine_id: int, body: PowerOffAfterIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Turn the printer's power switches off once the current print ends, even with prints queued."""
+    m = db.get(Machine, machine_id)
+    if m is None:
+        raise HTTPException(404, "Printer not found")
+    if body.on:
+        if not ha.has_power(db, m.id):
+            raise HTTPException(400, "Attach a Home Assistant power switch to this printer first, in Settings > Printers.")
+        if not ha.busy(db, m.id):
+            raise HTTPException(400, "Nothing is printing on this printer.")
+    m.power_off_after = body.on
+    if not body.on:
+        # A countdown already started for it stops too.
+        for w in db.query(HomeSwitch).filter(HomeSwitch.machine_id == m.id, HomeSwitch.role == "power", HomeSwitch.auto_off.is_(False)):
+            w.off_at = None
+    db.commit()
+    return {"power_off_after": m.power_off_after}
