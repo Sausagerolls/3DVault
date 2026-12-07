@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .config import settings
 from .db import create_schema, init_engine, session_scope
+from . import storage
 from .library import SIDECAR, file_path, purge_files, read_sidecar, thumb_path
 from .models import File, Job, Model, Setting, UploadBatch, User, utcnow
 from .seed import seed_defaults
@@ -40,11 +41,22 @@ def finish_job(job_id: int, error: str = "") -> None:
         job.finished_at = utcnow()
 
 
+def requeue_job(job_id: int) -> None:
+    """Put a job back to run later: it needed the library while its drive was unplugged or
+    the library was being moved."""
+    with session_scope() as db:
+        job = db.get(Job, job_id)
+        if job is not None:
+            job.status = "queued"
+            job.attempts = max(0, job.attempts - 1)
+
+
 def run_job(kind: str, payload: dict) -> None:
     from . import services
 
     if kind == "process_file":
         fid = payload["file_id"]
+        storage.require_library(write=True)
         try:
             subprocess.run(
                 [sys.executable, "-m", "app.tasks", "process_file", str(fid)],
@@ -57,6 +69,9 @@ def run_job(kind: str, payload: dict) -> None:
         except subprocess.TimeoutExpired:
             err = f"Processing timed out after {FILE_TIMEOUT}s"
         except subprocess.CalledProcessError as e:
+            # The drive went away while it ran: try again once it's back, rather than mark the file broken.
+            if b"LibraryOffline" in (e.stderr or b""):
+                raise storage.LibraryOffline(storage.offline_message()) from e
             if e.returncode in (-9, 137):
                 err = "Ran out of memory building the 3D preview"
             else:
@@ -177,6 +192,9 @@ def rescan_library() -> None:
     """Sync DB with disk: new folders become models, new/removed files are indexed."""
     from . import services
 
+    from .storage import require_library
+
+    require_library(write=True)
     with session_scope() as db:
         by_slug = {m.slug: m for m in db.query(Model).filter(Model.deleted_at.is_(None))}
         for d in sorted(settings.library_dir.iterdir()):
@@ -303,6 +321,11 @@ def main() -> None:
     last_inbox = last_purge = 0.0
     log.info("Worker started")
     while True:
+        # While the library's drive is unplugged, or the library is being moved, nothing is
+        # imported, purged or processed. Queued jobs wait.
+        if not storage.online() or storage.moving():
+            time.sleep(5)
+            continue
         now = time.time()
         if now - last_inbox > settings.inbox_poll_seconds:
             last_inbox = now
@@ -324,6 +347,9 @@ def main() -> None:
         try:
             run_job(kind, payload)
             finish_job(job_id)
+        except storage.LibraryOffline:
+            requeue_job(job_id)
+            log.info("Job %s %s waits: the library can't be changed right now", job_id, kind)
         except Exception as e:
             log.warning("Job %s %s failed: %s", job_id, kind, e)
             finish_job(job_id, str(e))

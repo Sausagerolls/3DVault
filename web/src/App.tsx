@@ -3,7 +3,7 @@ import { Suspense, createContext, lazy, useContext, useEffect, useState } from "
 import { PrintersPage } from "./components/Printing";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ROOT, type User } from "./api";
+import { api, ROOT, type StorageStatus, type User } from "./api";
 import { Icon, ToastProvider } from "./components/ui";
 import Library from "./pages/Library";
 import ModelPage from "./pages/ModelPage";
@@ -119,13 +119,24 @@ function Shell() {
     setParams(next, { replace: true });
   };
 
+  // Checked every 20 seconds, so the banner comes and goes as the library's drive is unplugged
+  // and plugged back in.
+  const storage = useQuery({ queryKey: ["storage"], queryFn: () => api<StorageStatus>("/storage"), refetchInterval: 20000 });
+  const storageNote = !storage.data
+    ? null
+    : !storage.data.online
+      ? `The library drive \u201c${storage.data.label}\u201d isn't connected. Models can be browsed, but files can't be opened, uploaded or printed until it's plugged back in.`
+      : storage.data.moving
+        ? "The library is being moved to another drive. Uploads and changes wait until it's done."
+        : null;
+
   const logout = async () => {
     await api("/auth/logout", { method: "POST" });
     qc.setQueryData(["me"], null);
   };
 
   return (
-    <div className="shell">
+    <div className={storageNote ? "shell with-banner" : "shell"}>
       <header className="topbar">
         <NavLink to="/" className="brand">
           <img src={`${ROOT}/favicon.svg`} alt="" />
@@ -182,6 +193,11 @@ function Shell() {
           <Icon name="logout" />
         </button>
       </header>
+      {storageNote && (
+        <div className="storage-banner" role="status">
+          <Icon name="warning" /> <span>{storageNote}</span>
+        </div>
+      )}
       <div className="main">
         <Routes>
           <Route path="/" element={<Library />} />

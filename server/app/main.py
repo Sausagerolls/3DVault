@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import api_auth, api_cameras, api_home, api_misc, api_models, api_print, api_printhost, api_spools
+from . import api_auth, api_cameras, api_home, api_misc, api_models, api_print, api_printhost, api_spools, api_storage, storage
 from .announce import announcer
 from .config import settings
 from .db import create_schema, init_engine
@@ -18,6 +18,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s api %(levelname)s %(
 init_engine()
 create_schema()
 seed_defaults()
+# A move cut short when the add-on stopped mustn't hold back writes; it starts over when asked.
+storage.clear_stale_moving()
 
 
 
@@ -39,11 +41,17 @@ app.include_router(api_spools.router)
 app.include_router(api_home.router)
 app.include_router(api_printhost.router)
 app.include_router(api_printhost.queue_router)
+app.include_router(api_storage.router)
 
 
 @app.get("/api/health")
 def health():
     return {"ok": True}
+
+
+@app.exception_handler(storage.LibraryOffline)
+async def library_offline(_: Request, exc: storage.LibraryOffline):
+    return JSONResponse({"detail": str(exc)}, status_code=503)
 
 
 @app.exception_handler(ValueError)

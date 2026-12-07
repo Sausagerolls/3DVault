@@ -19,6 +19,7 @@ from .library import (
     write_sidecar,
 )
 from .models import Category, File, Job, Model, Rule, Tag, User
+from .storage import require_library
 
 COVER_ORDER = {"photo": 0, "image": 1, "mesh": 2, "cad": 2, "gcode": 3}
 
@@ -63,6 +64,7 @@ def get_or_create_category_path(db: Session, path: list[str]) -> Category | None
 
 
 def add_file(db: Session, model: Model, src: Path, rel_path: str, user: User | None, kind: str | None = None, move: bool = True) -> File:
+    require_library(write=True)
     rel = unique_rel_path(model, safe_rel_path(rel_path))
     dest = model_dir(model) / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -128,6 +130,7 @@ def apply_url_meta(db: Session, model: Model, meta: dict, overwrite: bool = Fals
 
 
 def delete_file(db: Session, f: File) -> None:
+    require_library(write=True)
     path = model_dir(f.model) / f.rel_path
     path.unlink(missing_ok=True)
     remove_derived(f.id)

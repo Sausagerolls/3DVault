@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api, ApiError, BASE, directOrigin, type CameraConfig, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
+import { api, ApiError, BASE, directOrigin, formatBytes, type CameraConfig, type StorageDrive, type StorageStatus, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
 import { HomeAssistantSettings, MachineSwitches } from "../components/HomeSwitches";
 import { useUser } from "../App";
 import { CategorySelect, Icon, TagInput, buildTree, flattenTree, useCategories, useTags, useToast } from "../components/ui";
@@ -1229,6 +1229,162 @@ function Users() {
   );
 }
 
+/* ---------------------------------------------------------------- storage */
+
+const MOVE_PHASES: Record<string, string> = {
+  starting: "Getting ready",
+  copying: "Copying files",
+  checking: "Checking every copied file",
+  finishing: "Catching up with the last changes",
+};
+
+/** Keep the library on a plugged-in drive (Home Assistant add-on only). See server/app/storage.py. */
+function Storage() {
+  const run = useRun();
+  const qc = useQueryClient();
+  const status = useQuery({
+    queryKey: ["storage"],
+    queryFn: () => api<StorageStatus>("/storage"),
+    refetchInterval: (q) => (q.state.data?.move && !["done", "failed"].includes(q.state.data.move.phase) ? 1000 : 20000),
+  });
+  const s = status.data;
+  const drives = useQuery({ queryKey: ["storage-drives"], queryFn: () => api<StorageDrive[]>("/storage/drives"), enabled: !!s?.available });
+  if (!s?.available) return null;
+  const move = s.move;
+  const busy = !!move && !["done", "failed"].includes(move.phase);
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["storage"] });
+    qc.invalidateQueries({ queryKey: ["storage-drives"] });
+  };
+
+  const moveTo = (target: string, label: string) => {
+    const where = target === "internal" ? "back to the internal storage" : `to \u201c${label}\u201d`;
+    const text =
+      `Move the library ${where}?\n\n` +
+      "3DVault copies every model and the inbox, checks each file, then switches over. The library stays usable while it copies; " +
+      "uploads and changes pause for a moment at the end. The old copy is kept until you delete it." +
+      (target === "internal" ? "" : "\n\nKeep the drive plugged in: while it's unplugged, files can't be opened, uploaded or printed. " +
+        "Home Assistant backups don't include files on the drive.");
+    if (!window.confirm(text)) return;
+    run(() => api("/storage/move", { method: "POST", json: { target } })).then(refresh);
+  };
+
+  const forget = () => {
+    if (!window.confirm(
+      `Stop using \u201c${s.label}\u201d and go back to the internal storage without it?\n\n` +
+      "Only do this if the drive is lost or broken. Nothing is copied: the library uses whatever is in the internal folder " +
+      "(the copy from before the move, unless it was deleted). Models whose files were only on the drive stay listed, but their files won't open.",
+    )) return;
+    run(() => api("/storage/forget-drive", { method: "POST" }), "Back on the internal storage").then(refresh);
+  };
+
+  const deleteOld = () => {
+    if (!window.confirm(`Delete the old copy of the library (${formatBytes(s.old_copy_bytes ?? 0)})? The library in use isn't touched. This can't be undone.`)) return;
+    run(() => api("/storage/delete-old", { method: "POST" }), "Old copy deleted").then(refresh);
+  };
+
+  return (
+    <section className="panel col">
+      <h2>Storage</h2>
+      <div className="row wrap" style={{ gap: 10 }}>
+        <Icon name="drive" />
+        <span>
+          The library is on <strong>{s.on_drive ? s.label : "Home Assistant's own storage"}</strong>
+          {s.online && s.free != null && s.total != null && <span className="dim"> · {formatBytes(s.free)} free of {formatBytes(s.total)}</span>}
+        </span>
+        {!s.online && <span className="chip danger">Not connected</span>}
+      </div>
+      <code className="dim ellipsis" style={{ fontSize: 12 }}>{s.library_folder}</code>
+
+      {busy && move && (
+        <div className="col" style={{ gap: 6 }}>
+          <span>
+            Moving to <strong>{move.label}</strong>: {MOVE_PHASES[move.phase]}
+            {move.phase === "copying" && move.total_bytes > 0 && (
+              <span className="dim"> · {formatBytes(move.done_bytes)} of {formatBytes(move.total_bytes)}, {move.files} files</span>
+            )}
+          </span>
+          <div className="progress">
+            <div style={{ width: `${move.total_bytes ? Math.min(100, (100 * move.done_bytes) / move.total_bytes) : 0}%` }} />
+          </div>
+          <span className="faint" style={{ fontSize: 12 }}>You can leave this page; the move carries on.</span>
+        </div>
+      )}
+      {move?.phase === "failed" && (
+        <span style={{ color: "var(--danger)" }}>
+          The move to {move.label} didn't finish: {move.error}. The library is still where it was, and nothing was deleted.
+        </span>
+      )}
+      {move?.phase === "done" && <span className="dim">Moved to {move.label}. Every file was checked.</span>}
+
+      {!busy && (
+        <>
+          <div className="row wrap" style={{ gap: 8, alignItems: "baseline" }}>
+            <strong style={{ fontSize: 13 }}>Plugged-in drives</strong>
+            <button className="small ghost" onClick={refresh}>
+              <Icon name="refresh" /> Refresh
+            </button>
+          </div>
+          {drives.data?.length === 0 && (
+            <span className="dim" style={{ fontSize: 13 }}>
+              No drives found. Plug a USB drive into the Home Assistant machine and press Refresh. Home Assistant OS shows
+              drives to add-ons by itself; other installs don't.
+            </span>
+          )}
+          {drives.data?.map((d) => (
+            <div key={d.mount} className="row wrap" style={{ gap: 10 }}>
+              <Icon name="drive" />
+              <span className="grow">
+                <strong>{d.label}</strong>{" "}
+                <span className="dim">
+                  {formatBytes(d.free)} free of {formatBytes(d.total)}
+                  {d.fs && d.fs !== "test" ? ` · ${d.fs}` : ""}
+                </span>
+                {d.note && <span style={{ color: "var(--warn)", fontSize: 12 }}> · {d.note}</span>}
+                {!d.writable && <span style={{ color: "var(--danger)", fontSize: 12 }}> · read-only</span>}
+              </span>
+              {d.current ? (
+                <span className="chip">In use</span>
+              ) : (
+                <button className="small primary" disabled={!d.writable || !s.online} onClick={() => moveTo(d.mount, d.label)}>
+                  Use This Drive
+                </button>
+              )}
+            </div>
+          ))}
+          {s.on_drive && !s.online && (
+            <div className="row wrap" style={{ gap: 10 }}>
+              <span className="dim" style={{ fontSize: 13 }}>
+                Plug the drive back in to carry on. If it's lost or broken:
+              </span>
+              <button className="small danger" onClick={forget}>
+                Stop Using This Drive
+              </button>
+            </div>
+          )}
+          {s.on_drive && s.online && (
+            <div className="row">
+              <button className="small" disabled={!s.online} onClick={() => moveTo("internal", "internal storage")}>
+                Move Back to Internal Storage
+              </button>
+            </div>
+          )}
+          {!!s.old_copy_bytes && s.online && (
+            <div className="row wrap" style={{ gap: 10 }}>
+              <span className="dim" style={{ fontSize: 13 }}>
+                The copy from before the last move is still there ({formatBytes(s.old_copy_bytes)}).
+              </span>
+              <button className="small danger" onClick={deleteOld}>
+                Delete Old Copy
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 /* ---------------------------------------------------------------- system */
 
 type JobSummary = { counts: Record<string, number>; recent_errors: { id: number; kind: string; payload: Record<string, unknown>; error: string }[] };
@@ -1241,6 +1397,7 @@ function System() {
   const [token, setToken] = useState<string | null>(null);
   return (
     <div className="col" style={{ gap: 16 }}>
+      <Storage />
       <section className="panel col">
         <h2>Library</h2>
         <div className="row wrap" style={{ gap: 18 }}>

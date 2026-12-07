@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import homeassistant, notify, platecycler, spools
+from . import homeassistant, notify, platecycler, spools, storage
 from .db import session_scope
 from .drivers import DRIVERS, Driver, DriverError, MachineConfig, PrintRequest, Status
 from .library import file_path
@@ -189,6 +189,9 @@ class PrintManager:
             self._start_swap(db, machine)
             return
         if active is None and not machine.needs_clear and s.state in ("idle", "finished", "failed"):
+            # Queued prints wait while the library's drive is unplugged.
+            if not storage.online():
+                return
             with self._lock:
                 if machine.id in self._sending:
                     return

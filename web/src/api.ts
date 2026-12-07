@@ -361,3 +361,20 @@ export function formatDims(x: number | null, y: number | null, z: number | null)
   if (x == null || y == null || z == null) return "";
   return `${Math.round(x)} × ${Math.round(y)} × ${Math.round(z)} mm`;
 }
+
+/** Where the library is kept: the add-on's own folder or a plugged-in drive. See server/app/storage.py. */
+export type StorageStatus = {
+  available: boolean;
+  on_drive: boolean;
+  label: string;
+  online: boolean;
+  moving: boolean;
+  // Admins only:
+  library_folder?: string;
+  free?: number | null;
+  total?: number | null;
+  old_copy_bytes?: number;
+  move?: { target: string; label: string; phase: "starting" | "copying" | "checking" | "finishing" | "done" | "failed"; total_bytes: number; done_bytes: number; files: number; error: string } | null;
+};
+
+export type StorageDrive = { mount: string; label: string; fs: string; total: number; free: number; writable: boolean; current: boolean; note: string };

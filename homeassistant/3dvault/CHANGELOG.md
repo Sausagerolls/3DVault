@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.8.0
+
+- Keep the library on a USB drive: Settings > System > Storage lists the drives plugged into
+  the Home Assistant machine. Use This Drive copies the library and inbox to the drive, checks
+  every file, and switches over, with the library usable meanwhile. Move Back to Internal
+  Storage does the reverse, and the old copy is kept until you delete it.
+- While the library drive is unplugged, a banner says so on every page. Models can be browsed,
+  and files can't be opened, uploaded or printed. Queued prints and background jobs wait
+  rather than fail, and nothing is written where the drive was mounted. A renamed drive is still
+  recognised.
+- Stop Using This Drive goes back to the internal storage if the drive is lost or broken.
+
 ## 1.7.1
 
 - First release of the Android app. Download `3DVault-1.7.1.apk` from this release and open it on

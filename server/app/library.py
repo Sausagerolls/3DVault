@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .config import settings
+from .storage import require_library
 from .models import File, Model
 
 SIDECAR = "model.json"
@@ -25,6 +26,7 @@ def slugify(name: str) -> str:
 
 
 def unique_slug(db: Session, name: str) -> str:
+    require_library(write=True)
     base = slugify(name)
     slug, n = base, 2
     while db.query(Model.id).filter(Model.slug == slug).first() or (settings.library_dir / slug).exists():
@@ -34,6 +36,9 @@ def unique_slug(db: Session, name: str) -> str:
 
 
 def model_dir(model: Model) -> Path:
+    # Raises LibraryOffline while the library's drive is unplugged, so nothing reads or writes
+    # a folder left where it was mounted.
+    require_library()
     if model.deleted_at:
         return settings.trash_dir / model.slug
     return settings.library_dir / model.slug
@@ -86,6 +91,7 @@ def chown_like_owner(path: Path) -> None:
 
 
 def write_sidecar(model: Model) -> None:
+    require_library(write=True)
     d = model_dir(model)
     if not d.exists():
         return
@@ -125,6 +131,7 @@ def category_path(model: Model) -> list[str]:
 
 
 def move_to_trash(model: Model) -> None:
+    require_library(write=True)
     src = settings.library_dir / model.slug
     if src.exists():
         dst = settings.trash_dir / model.slug
@@ -134,12 +141,14 @@ def move_to_trash(model: Model) -> None:
 
 
 def restore_from_trash(model: Model) -> None:
+    require_library(write=True)
     src = settings.trash_dir / model.slug
     if src.exists():
         shutil.move(str(src), str(settings.library_dir / model.slug))
 
 
 def purge_files(model: Model) -> None:
+    require_library(write=True)
     for d in (settings.trash_dir / model.slug, settings.library_dir / model.slug):
         if d.exists():
             shutil.rmtree(d, ignore_errors=True)

@@ -167,6 +167,12 @@ label.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 /* ---------------------------------------------------------------- shell */
 
 .shell { display: grid; grid-template-rows: 52px 1fr; height: 100%; }
+.shell.with-banner { grid-template-rows: 52px auto 1fr; }
+.storage-banner {
+  display: flex; align-items: center; gap: 8px; padding: 8px 16px; font-size: 13px;
+  background: rgba(231, 181, 60, 0.14); color: var(--warn); border-bottom: 1px solid rgba(231, 181, 60, 0.3);
+}
+.storage-banner svg { flex: none; }
 .topbar {
   display: flex;
   align-items: center;
@@ -416,6 +422,7 @@ table.list input, table.list select { min-height: 28px; padding: 3px 8px; }
   :root { --tabbar-h: calc(54px + env(safe-area-inset-bottom)); }
   .only-desktop { display: none !important; }
   .shell { grid-template-rows: calc(52px + env(safe-area-inset-top)) 1fr; padding-bottom: var(--tabbar-h); }
+  .shell.with-banner { grid-template-rows: calc(52px + env(safe-area-inset-top)) auto 1fr; }
   .topbar { gap: 8px; padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); }
   .brand-name { display: none; }
   .topbar .search { max-width: none; }

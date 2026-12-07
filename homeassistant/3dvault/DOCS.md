@@ -20,6 +20,38 @@ filament spool library. This add-on runs the 3DVault server inside Home Assistan
 The library and inbox folders can be changed in the add-on's configuration. They must be under
 `/share` or `/media`.
 
+## Keeping the library on a USB drive
+
+Home Assistant OS mounts USB drives by itself, under `/media/<drive name>`. To keep the library
+on one, open 3DVault's **Settings > System > Storage** (admins only):
+
+1. Plug the drive into the Home Assistant machine and press **Refresh**. Each drive shows its
+   free space and file system.
+2. Press **Use This Drive**. 3DVault copies the library and inbox to `3dvault/` on the drive,
+   reads every copied file back to check it, then switches over. The library stays usable while
+   it copies; uploads and changes pause for a moment at the end. Large libraries take a while.
+3. The copy on the internal storage is kept. Once you're happy, press **Delete Old Copy** to free
+   the space.
+
+**Move Back to Internal Storage** does the same in the other direction.
+
+While the drive is unplugged, every page shows a banner. Models can still be browsed, but files
+can't be opened, uploaded or printed, and queued prints and background jobs wait. Nothing is
+marked missing or deleted, and nothing is written to where the drive was mounted. Plug it back
+in and everything carries on. 3DVault recognises the drive by a small `.3dvault-drive` file at
+its top, so renaming the drive is fine.
+
+If the drive is lost or broken, **Stop Using This Drive** goes back to the internal storage
+without copying, using the old copy if it wasn't deleted. Delete Old Copy is refused while the
+drive is unplugged, since that copy may be the only one.
+
+Things to know:
+
+- Home Assistant backups don't include the drive. Back it up separately.
+- FAT32 drives can't hold files over 4 GB. exFAT, NTFS or ext4 are better.
+- A drive chosen here takes the place of the `library_folder` and `inbox_folder` options.
+- Only Home Assistant OS mounts drives this way. On other installs the Storage page finds none.
+
 ## Mac, iPhone and iPad apps, slicers and printers
 
 The sidebar page goes through Home Assistant. The apps, slicers and printers connect to
