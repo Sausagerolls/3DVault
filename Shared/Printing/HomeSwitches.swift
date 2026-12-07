@@ -2,9 +2,11 @@ import SwiftUI
 import VaultKit
 
 /// On/off buttons for the Home Assistant switches attached to a printer, on its card.
-struct HomeSwitchesRow: View {
+struct HomeSwitchesRow<Trailing: View>: View {
     @Environment(AppState.self) private var state
     let machine: Machine
+    /// Shown after the switches, on the same line: the printer card's "off after print" button.
+    @ViewBuilder var trailing: () -> Trailing
     @State private var busy: Int?
     @State private var confirmOff: HomeSwitch?
     @State private var confirmMessage = ""
@@ -25,6 +27,7 @@ struct HomeSwitchesRow: View {
                         .disabled(busy == w.id || (w.on == nil && !w.error.isEmpty))
                         .help(w.error.isEmpty ? "Turn \(w.name) \(w.on == true ? "off" : "on")" : w.error)
                     }
+                    trailing()
                 }
                 ForEach(switches.filter { $0.offAt != nil }) { w in
                     Text(offText(w)).font(.caption).foregroundStyle(.secondary)

@@ -220,17 +220,6 @@ private struct PrinterCard: View {
                     }
                     Button(role: .destructive) { confirmCancel = true } label: { Label("Stop", systemImage: "stop.fill") }
                         .buttonStyle(.bordered)
-                    if machine.hasPowerSwitch {
-                        let on = machine.powerOffAfter == true
-                        Button {
-                            if on { setPowerOffAfter(false) } else { confirmPowerOff = true }
-                        } label: {
-                            Label(on ? "Powering Off After" : "Power Off After", systemImage: on ? "power.circle.fill" : "power")
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(on ? .orange : nil)
-                        .help(on ? "Turns off once this print ends. Click to keep it on." : "Turn the printer off once this print ends and the nozzle has cooled")
-                    }
                     #if os(iOS)
                     Spacer()
                     alarmButton(job)
@@ -247,7 +236,24 @@ private struct PrinterCard: View {
                 CyclerPlatesRow(machine: machine)
             }
             LoadedSpoolRow(machine: machine)
-            HomeSwitchesRow(machine: machine)
+            // Power off after the print sits next to the power switch it turns off, rather than
+            // squeezed in beside Pause and Stop, where it had no room on a phone.
+            HomeSwitchesRow(machine: machine) {
+                if machine.hasPowerSwitch, s.isBusy {
+                    let on = machine.powerOffAfter == true
+                    Button {
+                        if on { setPowerOffAfter(false) } else { confirmPowerOff = true }
+                    } label: {
+                        Label("Off After Print", systemImage: on ? "power.circle.fill" : "power")
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .tint(on ? .orange : .secondary)
+                    .disabled(busy)
+                    .help(on ? "Turns off once this print ends. Click to keep it on." : "Turn the printer off once this print ends and the nozzle has cooled")
+                }
+            }
 
             if machine.needsClear {
                 HStack {
