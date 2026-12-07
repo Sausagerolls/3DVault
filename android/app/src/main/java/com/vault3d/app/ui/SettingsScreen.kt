@@ -174,7 +174,7 @@ private fun UpdatePanel(vault: Vault, state: UpdateState, canInstall: Boolean, i
         }
         is UpdateState.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Downloading ${state.update.version}…")
-            LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth(), gapSize = 0.dp, drawStopIndicator = {})
         }
         is UpdateState.Installing -> Text("Installing ${state.update.version}. Android may ask you to confirm.")
         is UpdateState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

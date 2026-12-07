@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -59,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -224,7 +226,16 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
                     Text(job.modelName.ifBlank { job.fileName }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${(s.progress ?: job.progress).roundToInt()}%", fontWeight = FontWeight.SemiBold)
                 }
-                LinearProgressIndicator(progress = { ((s.progress ?: job.progress) / 100).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                // A plain bar: no gap between the done and remaining parts, and no dot at the end.
+                LinearProgressIndicator(
+                    progress = { ((s.progress ?: job.progress) / 100).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    color = if (s.state == "paused") Color(0xFFE7B53C) else VaultOrange,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    strokeCap = StrokeCap.Round,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                )
                 val remaining = s.remainingS ?: job.remainingS
                 Text(
                     listOfNotNull(

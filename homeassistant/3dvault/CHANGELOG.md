@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.1
+
+- First release of the Android app. Download `3DVault-1.7.1.apk` from this release and open it on
+  the phone to install. It finds 3DVault servers on your network, and has the library, model
+  pages and a Printers tab with cameras, progress, pause, stop, power off after print and Home
+  Assistant switches.
+- The Android app updates itself from GitHub releases: it checks once a day, and Settings >
+  Updates checks now. Each download is checked against its checksum and the app's signing key
+  before it installs.
+- No server changes.
+
 ## 1.7.0
 
 - The web app works better on phones: the pages are in a tab bar along the bottom, the search
