@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api, ApiError, BASE, directOrigin, formatBytes, type CameraConfig, type StorageDrive, type StorageStatus, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
 import { HomeAssistantSettings, MachineSwitches } from "../components/HomeSwitches";
 import { useUser } from "../App";
+import { APP_LINKS } from "../appLinks";
 import { CategorySelect, Icon, TagInput, buildTree, flattenTree, useCategories, useTags, useToast } from "../components/ui";
 
 const TABS = ["Account", "Categories", "Tags", "Printers", "Auto-tag rules", "Collections", "Users", "System"] as const;
@@ -66,6 +67,32 @@ function useRun() {
 
 /* ---------------------------------------------------------------- account */
 
+function GetTheApps() {
+  return (
+    <section className="panel col">
+      <h2>Get the apps</h2>
+      <p className="dim" style={{ margin: 0 }}>Sign in with this server's address and your 3DVault account.</p>
+      <div className="app-links">
+        {APP_LINKS.map((a) => (
+          <div key={a.name} className="app-link">
+            <div className="col" style={{ gap: 2, minWidth: 0 }}>
+              <strong>{a.name}</strong>
+              <span className="dim">{a.detail}</span>
+            </div>
+            {a.url ? (
+              <a className="btn" href={a.url} target="_blank" rel="noopener noreferrer">
+                {a.action}
+              </a>
+            ) : (
+              <span className="dim" style={{ whiteSpace: "nowrap" }}>Coming soon</span>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 type TokenRow = { id: number; kind: string; name: string; created_at: string; last_used_at: string | null; current: boolean };
 
 function Account() {
@@ -78,6 +105,7 @@ function Account() {
   const [tokenName, setTokenName] = useState("");
   return (
     <div className="col" style={{ gap: 20 }}>
+      <GetTheApps />
       <section className="panel col" style={{ maxWidth: 420 }}>
         <h2>Change password</h2>
         <input type="password" placeholder="Current password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />

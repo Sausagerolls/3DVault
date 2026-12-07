@@ -559,3 +559,9 @@ table.list input, table.list select { min-height: 28px; padding: 3px 8px; }
 .camera-info { position: absolute; left: 20px; right: 20px; bottom: 20px; max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: rgba(28, 28, 32, 0.72); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 
 @media (max-width: 600px) { .queue-hint { display: none; } }
+
+/* Settings > Account: where to get the apps */
+.app-links { display: flex; flex-direction: column; }
+.app-link { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border); }
+.app-link:first-child { border-top: none; }
+.app-link .btn { white-space: nowrap; }

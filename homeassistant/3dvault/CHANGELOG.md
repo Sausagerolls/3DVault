@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1
+
+- Settings > Account has a Get the Apps section with a link to the latest Android release.
+  The iPhone, iPad and Mac apps are listed as coming soon until they are on the App Store.
+
 ## 1.8.0
 
 - Keep the library on a USB drive: Settings > System > Storage lists the drives plugged into
