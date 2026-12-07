@@ -180,7 +180,21 @@ Until the drive is connected, CI on GitHub can build the app (GitHub's runners h
 code can be written and compiled without anything installed here. Running and testing it still
 needs a phone or the emulator.
 
-## Open questions
+## Devices
 
-- Which Android phone or tablet will it be tested on, and which Android version?
-- Should the APK go on every release, or only on releases where the Android app changed?
+Tested on a Samsung phone, but it must work on any Android phone or tablet from Android 10 up:
+
+- Stick to standard Android APIs and Material 3. No Samsung-only features.
+- Handle what Samsung's One UI does differently: its aggressive battery management (ask to be
+  excluded from "Sleeping apps" for print tracking, and explain why), its own app-install prompt
+  for "Install unknown apps", and edge-to-edge layouts with its gesture bar.
+- Test on the emulator at small phone, large phone, foldable and tablet sizes, at Android 10 and
+  the newest version, as well as on the Samsung phone.
+- Layouts follow window size classes (compact, medium, expanded), not device models, so foldables
+  and tablets get the two-pane layout when unfolded or wide enough.
+- Light and dark themes, dynamic colour (Material You) where available, large font sizes and
+  TalkBack labels on every control.
+
+## Decided
+
+- An APK is attached to every `v*` release, whether or not the Android app changed.
