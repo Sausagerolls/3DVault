@@ -129,9 +129,11 @@ fun LibraryScreen(
     }
 
     LaunchedEffect(query, reload) {
-        grid.scrollToItem(0)
         loadNext()
         refreshing = false
+        // Lists keep the first visible item in view as items arrive, which was the loading
+        // footer, so a new list opened at its end. Start at the top instead.
+        grid.scrollToItem(0)
     }
 
     // Load the next page when the end comes into view.
@@ -263,7 +265,7 @@ fun LibraryScreen(
                         }
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                         when {
                             loading -> CircularProgressIndicator()

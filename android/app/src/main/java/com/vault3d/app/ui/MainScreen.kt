@@ -1,7 +1,13 @@
 package com.vault3d.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -27,7 +33,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
@@ -37,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -73,6 +84,8 @@ sealed class Section(val title: String) {
     }.copy(q = q, sort = sort)
 }
 
+enum class Tab(val label: String) { Library("Library"), Printers("Printers") }
+
 sealed interface Route {
     data object Library : Route
     data class Model(val id: Int) : Route
@@ -90,6 +103,7 @@ data class Taxonomy(
 @Composable
 fun MainScreen(vault: Vault, openRequest: String?, onOpened: () -> Unit) {
     var stack by remember { mutableStateOf(listOf<Route>(Route.Library)) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Library) }
     var section by remember { mutableStateOf<Section>(Section.All) }
     var taxonomy by remember { mutableStateOf(Taxonomy()) }
     var taxonomyVersion by remember { mutableStateOf(0) }
@@ -122,7 +136,8 @@ fun MainScreen(vault: Vault, openRequest: String?, onOpened: () -> Unit) {
 
     BackHandler(enabled = stack.size > 1) { pop() }
     BackHandler(enabled = stack.size == 1 && drawer.isOpen) { scope.launch { drawer.close() } }
-    BackHandler(enabled = stack.size == 1 && !drawer.isOpen && section != Section.All) { section = Section.All }
+    BackHandler(enabled = stack.size == 1 && tab == Tab.Library && !drawer.isOpen && section != Section.All) { section = Section.All }
+    BackHandler(enabled = stack.size == 1 && tab == Tab.Printers) { tab = Tab.Library }
 
     val refreshTaxonomy: () -> Unit = { taxonomyVersion++ }
 
@@ -130,33 +145,66 @@ fun MainScreen(vault: Vault, openRequest: String?, onOpened: () -> Unit) {
         is Route.Model -> ModelScreen(vault, top.id, onBack = ::pop, onChanged = refreshTaxonomy)
         Route.Settings -> SettingsScreen(vault, onBack = ::pop)
         Route.Library -> {
-            val drawerContent: @Composable () -> Unit = {
-                Sidebar(taxonomy, section) { s ->
-                    section = s
-                    scope.launch { drawer.close() }
+            val content: @Composable () -> Unit = {
+                when (tab) {
+                    Tab.Printers -> PrintersScreen(vault, onSettings = { push(Route.Settings) }, bottomPadding = PaddingValues(0.dp))
+                    Tab.Library -> {
+                        val drawerContent: @Composable () -> Unit = {
+                            Sidebar(taxonomy, section) { s ->
+                                section = s
+                                scope.launch { drawer.close() }
+                            }
+                        }
+                        val library: @Composable () -> Unit = {
+                            LibraryScreen(
+                                vault = vault,
+                                section = section,
+                                taxonomy = taxonomy,
+                                drawer = if (wide) null else drawer,
+                                onOpen = { push(Route.Model(it)) },
+                                onSettings = { push(Route.Settings) },
+                                onChanged = refreshTaxonomy,
+                            )
+                        }
+                        if (wide) {
+                            Row {
+                                PermanentDrawerSheet(Modifier.width(300.dp)) { drawerContent() }
+                                library()
+                            }
+                        } else {
+                            ModalNavigationDrawer(drawerState = drawer, drawerContent = { ModalDrawerSheet { drawerContent() } }) { library() }
+                        }
+                    }
                 }
-            }
-            val library: @Composable () -> Unit = {
-                LibraryScreen(
-                    vault = vault,
-                    section = section,
-                    taxonomy = taxonomy,
-                    drawer = if (wide) null else drawer,
-                    onOpen = { push(Route.Model(it)) },
-                    onSettings = { push(Route.Settings) },
-                    onChanged = refreshTaxonomy,
-                )
             }
             if (wide) {
                 Row {
-                    PermanentDrawerSheet(Modifier.width(300.dp)) { drawerContent() }
-                    library()
+                    NavigationRail(Modifier.fillMaxHeight()) {
+                        Spacer(Modifier.height(12.dp))
+                        Tab.entries.forEach { t ->
+                            NavigationRailItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(t.icon(), contentDescription = null) }, label = { Text(t.label) })
+                        }
+                    }
+                    Box(Modifier.weight(1f)) { content() }
                 }
             } else {
-                ModalNavigationDrawer(drawerState = drawer, drawerContent = { ModalDrawerSheet { drawerContent() } }) { library() }
+                Column {
+                    // The bar below takes the gesture area, so the screen above shouldn't pad for it too.
+                    Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) { content() }
+                    NavigationBar {
+                        Tab.entries.forEach { t ->
+                            NavigationBarItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(t.icon(), contentDescription = null) }, label = { Text(t.label) })
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+private fun Tab.icon() = when (this) {
+    Tab.Library -> Icons.Default.GridView
+    Tab.Printers -> Icons.Default.Print
 }
 
 @Composable

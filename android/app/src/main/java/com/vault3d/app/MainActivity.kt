@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,7 +28,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         openRequest = intent.getStringExtra(EXTRA_OPEN)
         val vault = (application as VaultApp).vault
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
 
         setContent {
             val appearance by vault.prefs.appearance.collectAsStateWithLifecycle()
@@ -36,6 +36,10 @@ class MainActivity : ComponentActivity() {
                 if (session == null) {
                     LoginScreen(vault)
                 } else {
+                    // Asked once signed in, when there's something to notify about.
+                    LaunchedEffect(Unit) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                     MainScreen(vault, openRequest) { openRequest = null }
                 }
             }
