@@ -23,11 +23,11 @@ Copy these into App Store Connect. Both apps share the same text unless noted.
 
 ## Promotional text (170 characters max)
 
-Browse, preview and organise every 3D print file on your own server. Send models to your slicer, keep favourites offline, and add photos of your prints.
+Organise every 3D print file on your own server, send prints to your printers and watch them live. No cloud and no account with us.
 
 ## Description
 
-3DVault is the companion app for 3DVault, a free, open-source library for your 3D printing files that runs on your own server, NAS or Docker host.
+3DVault is the companion app for 3DVault, a free, open-source library and print manager for your 3D printing files that runs on your own server, NAS or Docker host.
 
 Requires a 3DVault server. Setup instructions are at github.com/Sausagerolls/3DVault.
 
@@ -38,7 +38,7 @@ BROWSE AND FIND
 • Collections, including smart collections that update themselves
 
 ORGANISE
-• Categories, tags and flags such as "To print" and "Printed"
+• Nested categories, tags and flags such as "To print" and "Printed"
 • Rate models and keep notes
 • Edit many models at once
 • Pin your favourite collections and tags to the sidebar
@@ -50,18 +50,28 @@ UPLOAD FROM ANYWHERE
 • Watch a folder and upload anything saved into it (Mac)
 • Duplicate files are detected and skipped
 
-PRINT
-• Send prints straight to Bambu Lab (LAN mode), Klipper, Prusa and OctoPrint printers
+PRINT AND WATCH
+• Send prints straight to Bambu Lab (LAN mode), Klipper, Prusa and OctoPrint printers on your network, with no cloud account
 • Your server slices STL, 3MF and STEP files with OrcaSlicer, with a layer-by-layer preview
-• Watch progress, temperatures and the printer camera, and pause or stop prints
-• Live Activity on the Lock Screen and Dynamic Island while a print runs (iPhone)
-• A queue per printer that waits until you've cleared the bed
+• A queue per printer that waits until you've cleared the bed; reorder it and retry failed prints
+• Live progress, layers, temperatures and estimated finish time
+• Printer cameras and network cameras, full screen
+• Pause or stop a print, and switch the printer off through Home Assistant when it finishes
+• Printer errors explained in plain words
+• A Live Activity on the Lock Screen and Dynamic Island (iPhone), and a Home Screen widget with the printer camera
 • Open models in Bambu Studio, OrcaSlicer, PrusaSlicer or Cura with one click (Mac)
 • Send files to your Mac with AirDrop (iPhone and iPad)
 • Keep models offline for when you're away from your server
 
+FILAMENT
+• A spool library with colours, materials and costs
+• Filament left counts down as you print, split between spools changed partway through
+
+3DVAULT PRO
+An optional one-time purchase adds colour themes with matching app icons, an All Printers widget (iPhone and iPad) and a menu bar print monitor (Mac). Everything else is free.
+
 PRIVATE BY DESIGN
-Your files stay on your own server. The app has no accounts with us, no analytics and no tracking.
+Your files and printers stay on your own network. The app has no accounts with us, no analytics and no tracking.
 
 ## Keywords (100 characters max, comma separated, no spaces)
 
@@ -84,6 +94,8 @@ Paste this into App Review Information > Notes, after filling in the demo detail
 > NSAllowsArbitraryLoads: users run the server on their own home network or VPN, usually at a plain-HTTP IP address or local hostname that cannot have a public TLS certificate. The app only connects to the server address the user enters.
 >
 > To test sharing on iPhone/iPad: open an STL file in Files, tap Share, and choose 3DVault.
+>
+> To test 3DVault Pro: open Settings (the gear at the top of the sidebar) and tap the 3DVault Pro banner, or on the Mac choose 3DVault > Settings > Pro. Pro is a one-time, non-consumable purchase that adds accent colours with matching app icons, the All Printers widget (iPhone and iPad) and a menu bar print monitor (Mac). Restore Purchase is on the same screen. Everything else in the app is free.
 >
 > To test printing without a 3D printer: the demo server has a simulated printer called "Demo A1 mini". Open any model, tap Print, keep the default settings and tap Slice, then Print. The Printers screen (in the sidebar) shows the simulated print's progress and camera, and Pause/Stop work. After a print finishes, tap Bed Cleared to let the next queued print start. Real printers are added by the server owner on their own network.
 

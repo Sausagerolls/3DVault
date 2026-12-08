@@ -9,26 +9,16 @@ struct VaultApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(state)
-                .preferredColorScheme(appearance.colorScheme)
-                .proTint()
-                .task { ProStore.shared.applyTheme() }
-                // "Open in 3DVault" from Files or another app.
-                .onOpenURL { url in
-                    // threedvault://model/<id> from the print Live Activity.
-                    if url.scheme == "threedvault", url.host() == "model", let id = Int(url.lastPathComponent) {
-                        state.openModel = id
-                        return
-                    }
-                    // threedvault://printers from the printer widget.
-                    if url.scheme == "threedvault", url.host() == "printers" {
-                        state.openPrinters = true
-                        return
-                    }
-                    guard url.isFileURL, state.client != nil else { return }
-                    state.stageForUpload([url])
-                }
+            #if DEBUG
+            // `-ProPaywall` opens straight to the Pro screen, for the App Store review screenshot.
+            if CommandLine.arguments.contains("-ProPaywall") {
+                ProPaywall().preferredColorScheme(.dark)
+            } else {
+                root
+            }
+            #else
+            root
+            #endif
         }
         .onChange(of: scenePhase) {
             if scenePhase == .background { PrintTracker.shared.scheduleRefresh() }
@@ -39,6 +29,29 @@ struct VaultApp: App {
         .backgroundTask(.appRefresh(PrintTracker.refreshTask)) {
             await PrintTracker.shared.sync()
         }
+    }
+
+    private var root: some View {
+        RootView()
+            .environment(state)
+            .preferredColorScheme(appearance.colorScheme)
+            .proTint()
+            .task { ProStore.shared.applyTheme() }
+            // "Open in 3DVault" from Files or another app.
+            .onOpenURL { url in
+                // threedvault://model/<id> from the print Live Activity.
+                if url.scheme == "threedvault", url.host() == "model", let id = Int(url.lastPathComponent) {
+                    state.openModel = id
+                    return
+                }
+                // threedvault://printers from the printer widget.
+                if url.scheme == "threedvault", url.host() == "printers" {
+                    state.openPrinters = true
+                    return
+                }
+                guard url.isFileURL, state.client != nil else { return }
+                state.stageForUpload([url])
+            }
     }
 }
 
