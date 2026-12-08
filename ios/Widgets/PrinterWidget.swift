@@ -179,33 +179,46 @@ struct PrinterWidgetView: View {
         }
     }
 
+    /// Small and medium widgets are short, so they get one line per fact and a compact
+    /// countdown; large ones have room for the model name in full and the finish time spelt out.
     private func details(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 3 : 6) {
+        let large = family == .systemLarge
+        return VStack(alignment: .leading, spacing: compact ? 3 : 5) {
             if entry.signedOut {
                 Text("Sign in to 3DVault").font(.caption.weight(.semibold))
             } else {
                 Text(compact ? (entry.title ?? entry.name) : entry.name)
                     .font(compact ? .caption.weight(.semibold) : .headline).lineLimit(1)
                 if !compact, let title = entry.title, entry.isBusy {
-                    Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(large ? 2 : 1)
                 }
                 if entry.isBusy {
-                    HStack {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text("\(Int(entry.progress))%").font((compact ? Font.caption : .title3).weight(.bold).monospacedDigit())
-                        if !compact, let l = entry.layer, let t = entry.totalLayers {
-                            Spacer(minLength: 4)
-                            Text("\(l)/\(t)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                        Spacer(minLength: 4)
+                        if compact {
+                            countdown.font(.caption2.monospacedDigit())
+                        } else if let l = entry.layer, let t = entry.totalLayers {
+                            Text("\(l)/\(t)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     ProgressView(value: entry.progress, total: 100).tint(ProSettings.theme.color)
-                    timeText.font(.caption2).foregroundStyle(.secondary)
-                    if !compact, entry.state == "printing", let end = entry.endDate, end > .now {
-                        Text("Done about \(formatFinishTime(end))").font(.caption2).foregroundStyle(.secondary)
+                    if !compact {
+                        HStack(spacing: 4) {
+                            countdown
+                            Spacer(minLength: 4)
+                            if entry.state == "printing", let end = entry.endDate, end > .now {
+                                Text(large ? "Done about \(formatFinishTime(end))" : formatFinishTime(end))
+                            }
+                        }
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                     }
                 } else {
                     Text(stateLabel).font(.caption).foregroundStyle(entry.state == "failed" ? .red : .secondary)
                     if !compact, let m = entry.message, !m.isEmpty {
-                        Text(m).font(.caption2).foregroundStyle(.secondary).lineLimit(3)
+                        Text(m).font(.caption2).foregroundStyle(.secondary).lineLimit(large ? 3 : 2)
                     }
                 }
             }
@@ -214,6 +227,17 @@ struct PrinterWidgetView: View {
         .padding(compact ? 6 : 0)
         .background {
             if compact { RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.55)) }
+        }
+    }
+
+    /// Time left, counting down by itself between refreshes, as h:mm:ss.
+    @ViewBuilder private var countdown: some View {
+        if entry.state == "paused" {
+            Text("Paused")
+        } else if entry.state == "printing", let end = entry.endDate, end > .now {
+            Text(timerInterval: Date.now...end, countsDown: true)
+        } else {
+            Text(stateLabel)
         }
     }
 
