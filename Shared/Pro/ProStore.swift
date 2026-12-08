@@ -13,7 +13,10 @@ final class ProStore {
     static let productID = "com.3dvault.mac.pro"
 
     private(set) var product: Product?
+    /// Pro is owned (or, in debug builds, simulated).
     private(set) var isPro = ProSettings.isPro
+    /// What the App Store says, before any simulation.
+    @ObservationIgnored private var owned = ProSettings.defaults.bool(forKey: "proOwned")
     private(set) var busy = false
     var message: String?
     private var updates: Task<Void, Never>?
@@ -26,6 +29,9 @@ final class ProStore {
                 await self?.refresh()
             }
         }
+        #if DEBUG
+        isPro = owned || simulatePro
+        #endif
         Task { await load() }
     }
 
@@ -88,10 +94,27 @@ final class ProStore {
         if !isPro { message = "No 3DVault Pro purchase was found for this Apple Account." }
     }
 
+    #if DEBUG
+    /// Debug builds only: turn Pro on without buying it, to try the Pro features.
+    var simulatePro: Bool = ProSettings.defaults.bool(forKey: "proSimulate") {
+        didSet {
+            ProSettings.defaults.set(simulatePro, forKey: "proSimulate")
+            set(owned)
+        }
+    }
+    #endif
+
     private func set(_ owned: Bool) {
-        let changed = owned != ProSettings.isPro
-        isPro = owned
-        ProSettings.defaults.set(owned, forKey: ProSettings.proKey)
+        self.owned = owned
+        ProSettings.defaults.set(owned, forKey: "proOwned")
+        var effective = owned
+        #if DEBUG
+        effective = effective || simulatePro
+        #endif
+        let changed = effective != ProSettings.isPro
+        isPro = effective
+        // Widgets and the Live Activity read this.
+        ProSettings.defaults.set(effective, forKey: ProSettings.proKey)
         if changed { applyTheme() }
     }
 
@@ -109,99 +132,6 @@ final class ProStore {
         let match = ProSettings.defaults.object(forKey: ProSettings.matchIconKey) as? Bool ?? true
         NSApp.applicationIconImage = (match ? theme.dockIconName : nil).flatMap { NSImage(named: $0) }
         #endif
-    }
-}
-
-/// The Pro section of Settings: what it includes and how to buy it, or its options once bought.
-struct ProSection: View {
-    @State private var store = ProStore.shared
-    @AppStorage(ProSettings.themeKey, store: ProSettings.defaults) private var theme = AccentTheme.orange
-    @AppStorage(ProSettings.matchIconKey, store: ProSettings.defaults) private var matchIcon = true
-    @AppStorage(ProSettings.menuBarKey, store: ProSettings.defaults) private var menuBar = true
-
-    var body: some View {
-        Section {
-            if store.isPro {
-                Label("Thanks for supporting 3DVault", systemImage: "heart.fill")
-                    .foregroundStyle(theme.color)
-                ThemePicker(selection: $theme)
-                Toggle(appIconLabel, isOn: $matchIcon)
-                #if os(macOS)
-                Toggle("Show prints in the menu bar", isOn: $menuBar)
-                #endif
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("A one-time purchase that supports development. Everything you use now stays free.")
-                    feature("paintpalette", "Colour themes, with matching \(appIconWord)s")
-                    #if os(iOS)
-                    feature("square.grid.2x2", "All Printers widget for the Home Screen")
-                    #else
-                    feature("menubar.rectangle", "Print progress in the menu bar")
-                    #endif
-                    feature("iphone.and.arrow.forward", "One purchase for iPhone, iPad and Mac")
-                }
-                .font(.callout)
-                Button {
-                    Task { await store.purchase() }
-                } label: {
-                    Text(store.price.map { "Get 3DVault Pro for \($0)" } ?? "Get 3DVault Pro")
-                }
-                .disabled(store.busy)
-                Button("Restore Purchase") { Task { await store.restore() } }
-                    .disabled(store.busy)
-            }
-            if let m = store.message {
-                Text(m).font(.caption).foregroundStyle(.secondary)
-            }
-        } header: {
-            Text("3DVault Pro")
-        }
-        .onChange(of: theme) { store.applyTheme() }
-        .onChange(of: matchIcon) { store.applyTheme() }
-        .task { await store.load() }
-    }
-
-    private var appIconWord: String {
-        #if os(iOS)
-        "app icon"
-        #else
-        "Dock icon"
-        #endif
-    }
-
-    private var appIconLabel: String { "Match the \(appIconWord)" }
-
-    private func feature(_ symbol: String, _ text: String) -> some View {
-        Label(text, systemImage: symbol).foregroundStyle(.secondary)
-    }
-}
-
-/// A row of colour swatches.
-struct ThemePicker: View {
-    @Binding var selection: AccentTheme
-
-    var body: some View {
-        LabeledContent("Colour") {
-            HStack(spacing: 8) {
-                ForEach(AccentTheme.allCases) { t in
-                    Button {
-                        selection = t
-                    } label: {
-                        Circle()
-                            .fill(t.color)
-                            .frame(width: 22, height: 22)
-                            .overlay {
-                                if t == selection {
-                                    Image(systemName: "checkmark").font(.caption2.bold()).foregroundStyle(.white)
-                                }
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(t.label)
-                    .accessibilityAddTraits(t == selection ? .isSelected : [])
-                }
-            }
-        }
     }
 }
 

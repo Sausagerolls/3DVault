@@ -123,6 +123,9 @@ struct SidebarView: View {
 
             Section {
                 row("Trash", "trash", nil).tag(LibrarySection.trash)
+                Button { showSettings = true } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
             }
         }
         .listStyle(.sidebar)
@@ -131,7 +134,7 @@ struct SidebarView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { showSettings = true } label: {
-                    Label("Settings", systemImage: state.offline ? "wifi.slash" : "person.crop.circle")
+                    Label("Settings", systemImage: state.offline ? "wifi.slash" : "gearshape")
                 }
             }
             if state.offline {

@@ -32,18 +32,25 @@ enum AccentTheme: String, CaseIterable, Identifiable {
 
     var label: String { rawValue.capitalized }
 
-    var color: Color {
+    /// Red, green and blue, 0 to 1.
+    var rgb: (Double, Double, Double) {
         switch self {
-        case .orange: Color(red: 0.94, green: 0.55, blue: 0.23)
-        case .blue: Color(red: 52 / 255, green: 120 / 255, blue: 246 / 255)
-        case .green: Color(red: 48 / 255, green: 180 / 255, blue: 100 / 255)
-        case .teal: Color(red: 40 / 255, green: 175 / 255, blue: 185 / 255)
-        case .purple: Color(red: 150 / 255, green: 100 / 255, blue: 240 / 255)
-        case .pink: Color(red: 240 / 255, green: 90 / 255, blue: 150 / 255)
-        case .red: Color(red: 232 / 255, green: 72 / 255, blue: 66 / 255)
-        case .graphite: Color(red: 140 / 255, green: 145 / 255, blue: 155 / 255)
+        case .orange: (0.94, 0.55, 0.23)
+        case .blue: (52 / 255, 120 / 255, 246 / 255)
+        case .green: (48 / 255, 180 / 255, 100 / 255)
+        case .teal: (40 / 255, 175 / 255, 185 / 255)
+        case .purple: (150 / 255, 100 / 255, 240 / 255)
+        case .pink: (240 / 255, 90 / 255, 150 / 255)
+        case .red: (232 / 255, 72 / 255, 66 / 255)
+        case .graphite: (140 / 255, 145 / 255, 155 / 255)
         }
     }
+
+    var color: Color { Color(red: rgb.0, green: rgb.1, blue: rgb.2) }
+
+    /// The cube's lit top and shaded left faces, as in the app icons.
+    var light: Color { Color(red: rgb.0 + (1 - rgb.0) * 0.38, green: rgb.1 + (1 - rgb.1) * 0.38, blue: rgb.2 + (1 - rgb.2) * 0.38) }
+    var dark: Color { Color(red: rgb.0 * 0.74, green: rgb.1 * 0.74, blue: rgb.2 * 0.74) }
 
     /// The alternate app icon (iOS) or Dock icon image (Mac); nil for the standard icon.
     var iconName: String? { self == .orange ? nil : "AppIcon-\(label)" }

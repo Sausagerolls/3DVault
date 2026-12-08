@@ -20,9 +20,10 @@ typealias PrintEntry = PrintersActivityAttributes.Entry
 struct PrintActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: PrintersActivityAttributes.self) { context in
-            LockScreenView(prints: context.state.prints)
-                .padding(16)
-                .activityBackgroundTint(Color.black.opacity(0.6))
+            ActivityPanel {
+                LockScreenView(prints: context.state.prints)
+            }
+            .activityBackgroundTint(Color.black.opacity(0.85))
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(url(context.state.prints))
         } dynamicIsland: { context in
@@ -75,6 +76,28 @@ struct PrintActivityWidget: Widget {
     private func url(_ prints: [PrintEntry]) -> URL? {
         if prints.count == 1, let p = prints.first, p.modelId > 0 { return URL(string: "threedvault://model/\(p.modelId)") }
         return URL(string: "threedvault://printers")
+    }
+}
+
+/// Keeps the Lock Screen view readable wherever it's shown. In full colour it draws its own
+/// dark panel with light text, so it doesn't depend on the system's background (on a Mac,
+/// through iPhone Mirroring, the system's text was dark on a dark background). When the
+/// system tints or desaturates it, the system's own text colours are used.
+private struct ActivityPanel<Content: View>: View {
+    @Environment(\.widgetRenderingMode) private var mode
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if mode == .fullColor {
+            content
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background(Color(white: 0.09))
+                .foregroundStyle(.white)
+                .environment(\.colorScheme, .dark)
+        } else {
+            content.padding(16)
+        }
     }
 }
 

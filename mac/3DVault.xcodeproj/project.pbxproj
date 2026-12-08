@@ -18,6 +18,7 @@
 		48BA9D25782E21B49568A866 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C999D4D4B0D12C21ACFE8D6 /* SidebarView.swift */; };
 		493D779E48897C055A478D71 /* InboxWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE596EB27519E6AD2A533B78 /* InboxWatcher.swift */; };
 		4C3D216C494543FBD6356881 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0912C6F1675BCDBB6CA0FD46 /* LoginView.swift */; };
+		4C7EBC9BF53C7769A86C6FA9 /* ProViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B8DC15EBB11B8E649E7AFF8 /* ProViews.swift */; };
 		53BF783A9A36DB6DFBEA2712 /* ModelActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36F60882A239D30CF25E9807 /* ModelActions.swift */; };
 		540B6D8AE5CE4C6B40BEA5EC /* CameraFullScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 547062E04A92782CBF7EDA64 /* CameraFullScreen.swift */; };
 		55930F0196FA61611778BB27 /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A22722F7F992DAA1D4BC23 /* Platform.swift */; };
@@ -57,6 +58,7 @@
 		5400ADB624E95441C2F98834 /* Spools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spools.swift; sourceTree = "<group>"; };
 		547062E04A92782CBF7EDA64 /* CameraFullScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraFullScreen.swift; sourceTree = "<group>"; };
 		5819E11BEB735253FD30E3E6 /* LibraryGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryGrid.swift; sourceTree = "<group>"; };
+		5B8DC15EBB11B8E649E7AFF8 /* ProViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProViews.swift; sourceTree = "<group>"; };
 		625C28C9E7D38698D65B3B33 /* 3DVault.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = 3DVault.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6D60CA267CD677F439FA6023 /* Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appearance.swift; sourceTree = "<group>"; };
 		6E8CDE5F741D0FCE2D2A93D8 /* ProStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProStore.swift; sourceTree = "<group>"; };
@@ -101,6 +103,7 @@
 			isa = PBXGroup;
 			children = (
 				6E8CDE5F741D0FCE2D2A93D8 /* ProStore.swift */,
+				5B8DC15EBB11B8E649E7AFF8 /* ProViews.swift */,
 				D6E040748D8075C3F01627F2 /* Theme.swift */,
 			);
 			path = Pro;
@@ -323,6 +326,7 @@
 				C113727AE028FAFE9595F5B6 /* PrinterSetupView.swift in Sources */,
 				6AD50AF08A3A5A8CACCDE6B0 /* PrintersView.swift in Sources */,
 				C27FCBA0BDE4316E997EF321 /* ProStore.swift in Sources */,
+				4C7EBC9BF53C7769A86C6FA9 /* ProViews.swift in Sources */,
 				D98338C00A0A43D727557267 /* SettingsView.swift in Sources */,
 				48BA9D25782E21B49568A866 /* SidebarView.swift in Sources */,
 				80815EEE45F2318E9D0203AF /* Slicers.swift in Sources */,

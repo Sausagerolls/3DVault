@@ -203,6 +203,12 @@ struct MainView: View {
             .help("Upload model files or folders (⌘U). You can also drag files onto the window.")
             .disabled(state.offline)
         }
+        ToolbarItem(placement: .primaryAction) {
+            SettingsLink {
+                Label("Settings", systemImage: "gearshape")
+            }
+            .help("Settings (⌘,)")
+        }
         ToolbarItemGroup {
             if state.offline {
                 Label("Offline", systemImage: "wifi.slash").foregroundStyle(.secondary)
