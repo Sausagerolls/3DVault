@@ -14,6 +14,7 @@ import com.vault3d.app.api.ApiException
 import com.vault3d.app.data.Preferences
 import com.vault3d.app.data.Session
 import com.vault3d.app.data.SessionStore
+import com.vault3d.app.prints.PrintNotifier
 import com.vault3d.app.update.UpdateWorker
 import com.vault3d.app.update.Updater
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,7 @@ class VaultApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         vault = Vault(this)
         UpdateWorker.schedule(this, vault.updater.canSelfUpdate && vault.prefs.autoUpdate.value)
+        if (vault.session.value != null) PrintNotifier.schedule(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -78,6 +80,7 @@ class Vault(private val context: Context) {
         val s = Session(server.toString(), result.token, result.user)
         store.save(s)
         _session.value = s
+        PrintNotifier.schedule(context)
     }
 
     suspend fun signOut() {
@@ -89,6 +92,7 @@ class Vault(private val context: Context) {
     fun forget() {
         store.clear()
         _session.value = null
+        PrintNotifier.clear(context)
     }
 
     /** Runs an API call, signing out if the server no longer accepts the token. */

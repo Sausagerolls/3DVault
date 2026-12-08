@@ -176,8 +176,19 @@ suspend fun ApiClient.setSwitch(id: Int, on: Boolean, force: Boolean = false) {
     })
 }
 
-suspend fun ApiClient.printJobs(machineId: Int? = null, modelId: Int? = null, active: Boolean = false): List<PrintJob> =
+suspend fun ApiClient.printJob(id: Int): PrintJob = get("jobs/$id")
+
+/** `mine` limits the list to this person's prints; with `external`, prints started outside 3DVault too. */
+suspend fun ApiClient.printJobs(
+    machineId: Int? = null,
+    modelId: Int? = null,
+    active: Boolean = false,
+    mine: Boolean = false,
+    external: Boolean = false,
+): List<PrintJob> =
     get("jobs", buildList {
+        if (mine) add("mine" to "true")
+        if (external) add("external" to "true")
         machineId?.let { add("machine_id" to it.toString()) }
         modelId?.let { add("model_id" to it.toString()) }
         if (active) add("active" to "true")

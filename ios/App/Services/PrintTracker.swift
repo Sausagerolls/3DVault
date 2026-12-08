@@ -6,7 +6,7 @@ import VaultKit
 import WidgetKit
 
 /// Follows this person's prints on the device itself, with no push service:
-/// - a Live Activity that counts down to the estimated finish on its own, corrected
+/// - one Live Activity with a row per print, that counts down to the estimated finish on its own, corrected
 ///   whenever the app gets to check the server;
 /// - a local notification scheduled for the estimated finish time;
 /// - a notification as soon as the app sees a print has finished or failed;
@@ -29,6 +29,9 @@ final class PrintTracker: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func signedOut() async {
+        for activity in Activity<PrintersActivityAttributes>.activities {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
         for activity in Activity<PrintActivityAttributes>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
@@ -40,24 +43,28 @@ final class PrintTracker: NSObject, UNUserNotificationCenterDelegate {
 
     /// A print was just sent from this device.
     func track(_ job: PrintJob) {
-        update(job)
-        Task { await sync() }
+        Task {
+            await apply(running: [job], ended: [], keepOthers: true)
+            await sync()
+        }
     }
 
-    /// Check the server for this person's prints and bring activities and notifications up to date.
+    /// The live activity, if one is showing.
+    private var activity: Activity<PrintersActivityAttributes>? { Activity<PrintersActivityAttributes>.activities.first }
+
+    /// Check the server for this person's prints and bring the activity and notifications up to date.
     func sync() async {
         guard let client else { return }
+        // Activities from before prints shared one activity.
+        for old in Activity<PrintActivityAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
         guard let active = try? await client.printJobs(active: true, mine: true, external: followExternal) else { return }
         let running = active.filter { $0.state != "queued" }
-        for job in running { update(job) }
-        // Activities for jobs that are no longer running: find out how they ended.
-        for activity in Activity<PrintActivityAttributes>.activities where !running.contains(where: { $0.id == activity.attributes.jobId }) {
-            if let job = try? await client.printJob(activity.attributes.jobId) {
-                await finish(job, activity: activity)
-            } else {
-                await activity.end(nil, dismissalPolicy: .immediate)
-            }
+        // Prints the activity shows as running that aren't any more: find out how they ended.
+        var ended: [PrintJob] = []
+        for e in activity?.content.state.prints ?? [] where e.isRunning && !running.contains(where: { $0.id == e.jobId }) {
+            if let job = try? await client.printJob(e.jobId) { ended.append(job) }
         }
+        await apply(running: running, ended: ended)
         await PrintAlarms.shared.sync(client: client)
         scheduleRefresh()
         // Fresh camera picture and progress for the printer widget. Reloads asked for while the
@@ -67,7 +74,63 @@ final class PrintTracker: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    private func content(_ job: PrintJob) -> PrintActivityAttributes.ContentState {
+    /// How long a finished or failed print stays in the activity while other prints carry on.
+    private static let keepEnded: TimeInterval = 30 * 60
+
+    private func apply(running: [PrintJob], ended: [PrintJob], keepOthers: Bool = false) async {
+        let now = Date()
+        let previous = activity?.content.state.prints ?? []
+        var entries: [PrintersActivityAttributes.Entry] = running.map { entry($0) }
+        for job in ended {
+            var e = entry(job)
+            e.endedAt = now
+            entries.append(e)
+            await notifyEnded(job)
+        }
+        // Rows that ended earlier, kept for a while.
+        for e in previous where !e.isRunning && !entries.contains(where: { $0.jobId == e.jobId }) {
+            if let at = e.endedAt, now.timeIntervalSince(at) < Self.keepEnded { entries.append(e) }
+        }
+        // Just sent from this device: the other prints shown stay as they are until the next check.
+        if keepOthers {
+            for e in previous where e.isRunning && !entries.contains(where: { $0.jobId == e.jobId }) { entries.append(e) }
+        }
+        entries = Self.order(entries)
+        for job in running { scheduleETA(job, at: entry(job).endDate) }
+
+        let state = PrintersActivityAttributes.ContentState(prints: Array(entries.prefix(4)))
+        let stale = entries.compactMap(\.endDate).min()?.addingTimeInterval(600)
+        if let activity {
+            if entries.contains(where: \.isRunning) {
+                await activity.update(.init(state: state, staleDate: stale))
+            } else {
+                // Nothing printing any more: leave the last word on the Lock Screen for a few hours.
+                await activity.end(.init(state: state, staleDate: nil), dismissalPolicy: .after(now.addingTimeInterval(3 * 3600)))
+            }
+        } else if entries.contains(where: \.isRunning), ActivityAuthorizationInfo().areActivitiesEnabled {
+            _ = try? Activity.request(attributes: PrintersActivityAttributes(), content: .init(state: state, staleDate: stale))
+        }
+    }
+
+    /// Prints that need someone first (failed, paused, finished and waiting for the bed to be
+    /// cleared), then the rest by which finishes soonest.
+    static func order(_ entries: [PrintersActivityAttributes.Entry]) -> [PrintersActivityAttributes.Entry] {
+        func rank(_ e: PrintersActivityAttributes.Entry) -> Int {
+            switch e.state {
+            case "failed": 0
+            case "paused": 1
+            case "finished": 2
+            case "printing", "uploading": 3
+            default: 4
+            }
+        }
+        return entries.sorted {
+            if rank($0) != rank($1) { return rank($0) < rank($1) }
+            return ($0.endDate ?? .distantFuture) < ($1.endDate ?? .distantFuture)
+        }
+    }
+
+    private func entry(_ job: PrintJob) -> PrintersActivityAttributes.Entry {
         let now = Date()
         var end: Date?
         var start: Date?
@@ -77,24 +140,13 @@ final class PrintTracker: NSObject, UNUserNotificationCenterDelegate {
             let p = max(min(job.progress / 100, 0.99), 0)
             start = now.addingTimeInterval(-TimeInterval(r) * p / max(1 - p, 0.01))
         }
-        return .init(state: job.state, progress: job.progress, remainingS: job.remainingS, layer: job.layer,
-                     totalLayers: job.totalLayers, error: job.error, startDate: start, endDate: end)
+        return .init(jobId: job.id, modelId: job.modelId ?? 0, modelName: job.modelName, printerName: job.machineName,
+                     state: job.state, progress: job.progress, layer: job.layer, totalLayers: job.totalLayers,
+                     error: job.error.isEmpty ? nil : job.error, startDate: start, endDate: end)
     }
 
-    private func update(_ job: PrintJob) {
-        let c = content(job)
-        if let activity = Activity<PrintActivityAttributes>.activities.first(where: { $0.attributes.jobId == job.id }) {
-            Task { await activity.update(.init(state: c, staleDate: c.endDate?.addingTimeInterval(600))) }
-        } else if ActivityAuthorizationInfo().areActivitiesEnabled {
-            let attributes = PrintActivityAttributes(jobId: job.id, modelId: job.modelId ?? 0, modelName: job.modelName, printerName: job.machineName)
-            _ = try? Activity.request(attributes: attributes, content: .init(state: c, staleDate: c.endDate?.addingTimeInterval(600)))
-        }
-        scheduleETA(job, at: c.endDate)
-    }
-
-    private func finish(_ job: PrintJob, activity: Activity<PrintActivityAttributes>) async {
-        let c = content(job)
-        await activity.end(.init(state: c, staleDate: nil), dismissalPolicy: .after(.now.addingTimeInterval(3 * 3600)))
+    /// One notification per print as it ends, so it's clear which printer needs someone.
+    private func notifyEnded(_ job: PrintJob) async {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["job-\(job.id)-eta"])
         guard ["finished", "failed"].contains(job.state), !alreadyNotified(job.id) else { return }
         let n = UNMutableNotificationContent()
@@ -137,20 +189,31 @@ final class PrintTracker: NSObject, UNUserNotificationCenterDelegate {
 
     /// Ask iOS to wake the app to check again while prints are running. iOS decides when.
     func scheduleRefresh() {
-        guard !Activity<PrintActivityAttributes>.activities.isEmpty else { return }
+        guard activity?.content.state.prints.contains(where: \.isRunning) == true else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTask)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 10 * 60)
         try? BGTaskScheduler.shared.submit(request)
     }
 
     #if DEBUG
-    /// Simulator testing: VAULT_TEST_ACTIVITY=1 shows a pretend print in the Dynamic Island.
+    /// Simulator testing: VAULT_TEST_ACTIVITY=1 shows two pretend prints, VAULT_TEST_ACTIVITY=one
+    /// just one.
     func testActivity() {
-        guard ProcessInfo.processInfo.environment["VAULT_TEST_ACTIVITY"] == "1" else { return }
-        let attributes = PrintActivityAttributes(jobId: -1, modelId: 0, modelName: "3DBenchy", printerName: "A1 mini")
-        let content = PrintActivityAttributes.ContentState(state: "printing", progress: 42, remainingS: 1980, layer: 63, totalLayers: 150,
-                                                           startDate: .now.addingTimeInterval(-1430), endDate: .now.addingTimeInterval(1980))
-        _ = try? Activity.request(attributes: attributes, content: .init(state: content, staleDate: nil))
+        guard let mode = ProcessInfo.processInfo.environment["VAULT_TEST_ACTIVITY"] else { return }
+        let now = Date.now
+        var prints: [PrintersActivityAttributes.Entry] = [
+            .init(jobId: -1, modelId: 0, modelName: "3DBenchy", printerName: "A1 mini", state: "printing", progress: 42,
+                  layer: 63, totalLayers: 150, startDate: now.addingTimeInterval(-1430), endDate: now.addingTimeInterval(1980)),
+        ]
+        if mode != "one" {
+            prints.append(.init(jobId: -2, modelId: 0, modelName: "Cable clips", printerName: "A1", state: "printing", progress: 71,
+                                layer: 88, totalLayers: 120, startDate: now.addingTimeInterval(-9000), endDate: now.addingTimeInterval(3700)))
+        }
+        if mode == "paused" {
+            prints[1].state = "paused"
+        }
+        let state = PrintersActivityAttributes.ContentState(prints: Self.order(prints))
+        _ = try? Activity.request(attributes: PrintersActivityAttributes(), content: .init(state: state, staleDate: nil))
     }
     #endif
 

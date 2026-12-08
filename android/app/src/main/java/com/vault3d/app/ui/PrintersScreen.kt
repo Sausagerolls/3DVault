@@ -78,6 +78,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.vault3d.app.Vault
 import com.vault3d.app.api.HomeSwitch
+import com.vault3d.app.prints.PrintNotifier
 import com.vault3d.app.api.Machine
 import com.vault3d.app.api.PrintJob
 import com.vault3d.app.api.bedCleared
@@ -121,6 +122,8 @@ fun PrintersScreen(vault: Vault, onSettings: () -> Unit, bottomPadding: PaddingV
                 runCatching { vault.call { it.machines() } }
                     .onSuccess { machines = it; error = null }
                     .onFailure { error = it.message ?: "Couldn't reach the server." }
+                // Keeps the print notification current while watching (at most every 15 seconds).
+                PrintNotifier.syncSoon(context, vault)
                 delay(2000)
             }
         }

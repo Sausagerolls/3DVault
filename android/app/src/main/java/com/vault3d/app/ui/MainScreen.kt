@@ -123,6 +123,10 @@ fun MainScreen(vault: Vault, openRequest: String?, onOpened: () -> Unit) {
         if (openRequest == "updates") {
             push(Route.Settings)
             onOpened()
+        } else if (openRequest == "printers") {
+            stack = listOf(Route.Library)
+            tab = Tab.Printers
+            onOpened()
         }
     }
 

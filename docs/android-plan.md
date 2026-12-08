@@ -84,10 +84,12 @@ Taken from the iOS app (`ios/App`, `Shared`, `VaultKit`, `ios/Widgets`, `ios/Sha
   send or queue. The plate editor opens on tablets, as on iPad.
 
 ### Following prints (no push service)
-- Ongoing notification that counts down to the finish, using Android 16 progress-style "Live
-  Updates" where available and a normal progress notification before that. Equivalent of the
-  Live Activity.
-- Notification when a print finishes or fails, and one scheduled for the estimated finish.
+- Done (1.9.1): one ongoing notification for every print in progress, counting down to the
+  next finish. A single print shows a progress bar (Android 16 progress style, asking to be a
+  Live Update); several show a line per printer, the ones needing someone first. Equivalent of
+  the Live Activity, which also has a row per printer when several are running.
+- Done (1.9.1): a notification when each print finishes or fails. Still to do: one scheduled for
+  the estimated finish.
 - Optional alarm for the finish that rings through Do Not Disturb (`AlarmManager.setAlarmClock`
   with a full-screen alarm screen), moved as the estimate changes. Equivalent of `PrintAlarms`.
 - "Follow all prints", including ones started elsewhere (setting, on by default).

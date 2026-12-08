@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.9.1
+
+No server changes; this release carries the Android app.
+
+- Android: print notifications. One ongoing notification shows every print in progress: a
+  progress bar for a single print, or a line per printer when several are running, counting
+  down to the next finish. Each print that finishes or fails gets its own notification. The app
+  checks while it's open and every 15 minutes in the background.
+- iPhone: prints running at the same time share one Live Activity, with a row per printer on
+  the Lock Screen and the soonest finish (plus a count of the others) in the Dynamic Island.
+
 ## 1.9.0
 
 - A light button next to Pause and Stop turns the printer's light on and off, in the web app,
