@@ -20,13 +20,20 @@ struct VaultApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var state = AppState()
     @AppStorage(Appearance.key) private var appearance = Appearance.system
+    @AppStorage(ProSettings.menuBarKey, store: ProSettings.defaults) private var menuBar = true
+    @State private var pro = ProStore.shared
+    @State private var monitor = MenuBarMonitor()
 
     var body: some Scene {
         Window("3DVault", id: "main") {
             RootView()
                 .environment(state)
                 .preferredColorScheme(appearance.colorScheme)
-                .onAppear { delegate.state = state }
+                .proTint()
+                .onAppear {
+                    delegate.state = state
+                    pro.applyTheme()
+                }
                 .frame(minWidth: 900, minHeight: 560)
         }
         .defaultSize(width: 1280, height: 820)
@@ -51,7 +58,20 @@ struct VaultApp: App {
             SettingsView()
                 .environment(state)
                 .preferredColorScheme(appearance.colorScheme)
+                .proTint()
         }
+
+        // 3DVault Pro: print progress in the menu bar.
+        MenuBarExtra(isInserted: Binding(get: { pro.isPro && menuBar }, set: { menuBar = $0 })) {
+            MenuBarContent(monitor: monitor)
+                .environment(state)
+                .proTint()
+        } label: {
+            MenuBarLabel(monitor: monitor)
+                .task(id: state.client.map { ObjectIdentifier($0) }) { monitor.start(state.client) }
+                .onDisappear { monitor.stop() }
+        }
+        .menuBarExtraStyle(.window)
     }
 
 }

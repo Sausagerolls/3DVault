@@ -17,6 +17,7 @@
 		31154C891247B54D12AD84CC /* Spools.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF61FCA2A0259A242A39BCCE /* Spools.swift */; };
 		32CD783C38DB3A19D3CE1D9E /* PrinterSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DC23733C14833DB9B1DB005 /* PrinterSetupView.swift */; };
 		44177DE9689AF9419966B7A5 /* VaultApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E91D361DFB7ECE7B1ACC2FB1 /* VaultApp.swift */; };
+		460F1DEBAFBE970C6667630A /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 229456C6AB143FBE3A7843C5 /* Theme.swift */; };
 		47A1F1BB10EAFDFCDB1A7039 /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ACBBD0E663BC1CA5B900A5A /* Platform.swift */; };
 		481DC61923DC8A1408FFC44B /* 3DVaultWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 518593DD28B53862031DF66C /* 3DVaultWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4CF99A0BC10580621CA960E4 /* PrintActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ECA00596FF9DBFE44A6CD58 /* PrintActivity.swift */; };
@@ -30,9 +31,11 @@
 		79AFB1FE8CFC8F369A2A1F57 /* VaultKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0F3E4B1752238C805527839B /* VaultKit */; };
 		7AA1F16FEE06373F7167728B /* PrintersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 771212231350788C54CFEE11 /* PrintersView.swift */; };
 		882972DCBC0CC762C3968296 /* VaultKit in Frameworks */ = {isa = PBXBuildFile; productRef = A79FB6EE09CE9226C376DB37 /* VaultKit */; };
+		8B273C61188551CB4C10BA82 /* AllPrintersWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 386C60848CD9070A093AAD16 /* AllPrintersWidget.swift */; };
 		90470419A3591ACD402DA3AD /* PrepareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F953C3E4D809C9CFD874BFA /* PrepareView.swift */; };
 		931F0D87C829510C0A293E6E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C9D60CCBAC07294727771F09 /* PrivacyInfo.xcprivacy */; };
 		9AA6F290AA5D64BD042ADABE /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEB096020F5968AAD825AF0F /* LoginView.swift */; };
+		9F9B97C9ABC6EB859863E2E2 /* ProStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61F413D09271FB517B4E8A31 /* ProStore.swift */; };
 		A1C9E57E42A97DF8AF1D4A55 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 57676A81AD5CDAB13D36633F /* PrivacyInfo.xcprivacy */; };
 		A7C096001A3FF4D52E3243B2 /* ThumbnailLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7E7FFAF33780C807E378CE9 /* ThumbnailLoader.swift */; };
 		A9A0FDF25D9DB1498E729F70 /* VaultKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1B3062130EF3B37ACCD459D5 /* VaultKit */; };
@@ -48,6 +51,7 @@
 		DA2AC8384F16486CB141598F /* SharedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C06FF6CB299A7BF70A9A3C3 /* SharedConfig.swift */; };
 		DA9CFC35D50AC2603D3DA4CC /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81361AA711F7175983107DB7 /* AppState.swift */; };
 		DE2472A7FAC7C1E5F0174410 /* HomeSwitches.swift in Sources */ = {isa = PBXBuildFile; fileRef = 996B4970FC3DB4852FE90315 /* HomeSwitches.swift */; };
+		E223D6BB134983F00438862D /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 229456C6AB143FBE3A7843C5 /* Theme.swift */; };
 		E539859091ECE47D7D09EB6E /* PrintActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 678CD052B84EC20C8FC1D779 /* PrintActivityWidget.swift */; };
 		E72AD67499D6C61C7B2F6DCF /* CameraFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FEF69CF7AFD872419E10B2E /* CameraFeeds.swift */; };
 		F02C262E0203813CA73D0888 /* SharedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C06FF6CB299A7BF70A9A3C3 /* SharedConfig.swift */; };
@@ -94,11 +98,13 @@
 		0A14F77846D7D5446B05BE5D /* PrinterWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrinterWidget.swift; sourceTree = "<group>"; };
 		0C06FF6CB299A7BF70A9A3C3 /* SharedConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedConfig.swift; sourceTree = "<group>"; };
 		146543F98888099A20FB665A /* BulkSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkSheet.swift; sourceTree = "<group>"; };
+		229456C6AB143FBE3A7843C5 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		25FB67384B91E42FD5E47AF8 /* 3DVaultShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = 3DVaultShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2861EE6BE3983FF4124F208D /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		2C9B7AD712936FF78CBDE749 /* PinStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinStore.swift; sourceTree = "<group>"; };
 		311C26001D01B9138E844719 /* Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appearance.swift; sourceTree = "<group>"; };
 		3390F7B3C86EC8802FFD7DE0 /* FileCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileCache.swift; sourceTree = "<group>"; };
+		386C60848CD9070A093AAD16 /* AllPrintersWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AllPrintersWidget.swift; sourceTree = "<group>"; };
 		3DC23733C14833DB9B1DB005 /* PrinterSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrinterSetupView.swift; sourceTree = "<group>"; };
 		4B7FE1A92193E9ABCB07E51E /* PrintTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintTracker.swift; sourceTree = "<group>"; };
 		4F953C3E4D809C9CFD874BFA /* PrepareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrepareView.swift; sourceTree = "<group>"; };
@@ -108,6 +114,7 @@
 		57676A81AD5CDAB13D36633F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		5B36B516E3F01C878657284E /* PrintAlarms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintAlarms.swift; sourceTree = "<group>"; };
 		5FEF69CF7AFD872419E10B2E /* CameraFeeds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraFeeds.swift; sourceTree = "<group>"; };
+		61F413D09271FB517B4E8A31 /* ProStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProStore.swift; sourceTree = "<group>"; };
 		678CD052B84EC20C8FC1D779 /* PrintActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintActivityWidget.swift; sourceTree = "<group>"; };
 		6A0134562588785D9E552922 /* ModelDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelDetailView.swift; sourceTree = "<group>"; };
 		6DB27ACF8650626DD0449D9D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -188,6 +195,7 @@
 				5252BCA52B74D2597C6EFF0D /* CategoryPicker.swift */,
 				E02E69B5D265777754B6C1BA /* Organise.swift */,
 				644E78F932B629DFFCC2A993 /* Printing */,
+				A37965FB97496E98A6765F99 /* Pro */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -237,6 +245,15 @@
 			path = Share;
 			sourceTree = "<group>";
 		};
+		A37965FB97496E98A6765F99 /* Pro */ = {
+			isa = PBXGroup;
+			children = (
+				61F413D09271FB517B4E8A31 /* ProStore.swift */,
+				229456C6AB143FBE3A7843C5 /* Theme.swift */,
+			);
+			path = Pro;
+			sourceTree = "<group>";
+		};
 		A8999E1EE4DA21B291783D48 /* Views */ = {
 			isa = PBXGroup;
 			children = (
@@ -274,6 +291,7 @@
 		BC757CCB9FA6F68DDD2BBB5F /* Widgets */ = {
 			isa = PBXGroup;
 			children = (
+				386C60848CD9070A093AAD16 /* AllPrintersWidget.swift */,
 				09D7E6253FA25FA7B25E7CFB /* Info.plist */,
 				678CD052B84EC20C8FC1D779 /* PrintActivityWidget.swift */,
 				0A14F77846D7D5446B05BE5D /* PrinterWidget.swift */,
@@ -492,10 +510,12 @@
 				AFB09C0CF71A32C216D20C7A /* PrintTracker.swift in Sources */,
 				32CD783C38DB3A19D3CE1D9E /* PrinterSetupView.swift in Sources */,
 				7AA1F16FEE06373F7167728B /* PrintersView.swift in Sources */,
+				9F9B97C9ABC6EB859863E2E2 /* ProStore.swift in Sources */,
 				5018F1568C3720856CF76360 /* SettingsView.swift in Sources */,
 				DA2AC8384F16486CB141598F /* SharedConfig.swift in Sources */,
 				14459896A884C6B712432A0E /* SidebarView.swift in Sources */,
 				31154C891247B54D12AD84CC /* Spools.swift in Sources */,
+				E223D6BB134983F00438862D /* Theme.swift in Sources */,
 				A7C096001A3FF4D52E3243B2 /* ThumbnailLoader.swift in Sources */,
 				B0983655ED5BA87498BEA1C0 /* UploadSheet.swift in Sources */,
 				44177DE9689AF9419966B7A5 /* VaultApp.swift in Sources */,
@@ -506,10 +526,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8B273C61188551CB4C10BA82 /* AllPrintersWidget.swift in Sources */,
 				AF4874802E9571033439E078 /* PrintActivity.swift in Sources */,
 				E539859091ECE47D7D09EB6E /* PrintActivityWidget.swift in Sources */,
 				155971428900B8EC4D9B1675 /* PrinterWidget.swift in Sources */,
 				F02C262E0203813CA73D0888 /* SharedConfig.swift in Sources */,
+				460F1DEBAFBE970C6667630A /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -570,6 +592,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = App/3DVault.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = NO;
@@ -590,6 +613,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = App/3DVault.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = NO;

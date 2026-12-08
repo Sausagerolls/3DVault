@@ -34,6 +34,7 @@ struct SettingsView: View {
                         }
                     }
                 }
+                ProSection()
                 Section("Appearance") {
                     Picker("Appearance", selection: $appearance) {
                         ForEach(Appearance.allCases) { Text($0.label).tag($0) }

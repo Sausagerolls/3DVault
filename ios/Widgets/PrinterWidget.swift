@@ -197,7 +197,7 @@ struct PrinterWidgetView: View {
                             Text("\(l)/\(t)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     }
-                    ProgressView(value: entry.progress, total: 100).tint(.orange)
+                    ProgressView(value: entry.progress, total: 100).tint(ProSettings.theme.color)
                     timeText.font(.caption2).foregroundStyle(.secondary)
                     if !compact, entry.state == "printing", let end = entry.endDate, end > .now {
                         Text("Done about \(formatFinishTime(end))").font(.caption2).foregroundStyle(.secondary)

@@ -8,6 +8,7 @@ struct VaultWidgets: WidgetBundle {
     var body: some Widget {
         PrintActivityWidget()
         PrinterWidget()
+        AllPrintersWidget()
     }
 }
 
@@ -184,7 +185,7 @@ private func stateTint(_ e: PrintEntry) -> Color {
     switch e.state {
     case "finished": .green
     case "failed", "cancelled": .red
-    default: .orange
+    default: ProSettings.theme.color
     }
 }
 

@@ -12,6 +12,8 @@ struct VaultApp: App {
             RootView()
                 .environment(state)
                 .preferredColorScheme(appearance.colorScheme)
+                .proTint()
+                .task { ProStore.shared.applyTheme() }
                 // "Open in 3DVault" from Files or another app.
                 .onOpenURL { url in
                     // threedvault://model/<id> from the print Live Activity.

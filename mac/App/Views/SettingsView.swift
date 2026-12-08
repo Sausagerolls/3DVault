@@ -31,6 +31,8 @@ struct SettingsView: View {
                 }
             }
 
+            ProSection()
+
             Section("Appearance") {
                 Picker("Appearance", selection: $appearance) {
                     ForEach(Appearance.allCases) { Text($0.label).tag($0) }
@@ -86,7 +88,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 600)
+        .frame(width: 520, height: 680)
         .sheet(isPresented: $showPrinters) {
             NavigationStack {
                 PrinterSetupView()
