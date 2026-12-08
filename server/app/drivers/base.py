@@ -42,6 +42,8 @@ class Status:
     # Errors and warnings the printer reports, each {code, text, url, severity}. Text is "" when
     # the meaning isn't known.
     alerts: list[dict] = field(default_factory=list)
+    # The printer's light: True or False, or None when it has no light 3DVault can switch.
+    light: bool | None = None
     updated_at: float = field(default_factory=time)
 
     def as_dict(self) -> dict:
@@ -105,6 +107,9 @@ class Driver:
 
     def cancel(self) -> None:
         raise NotImplementedError
+
+    def set_light(self, on: bool) -> None:
+        raise DriverError("This printer's light can't be switched from 3DVault")
 
     def snapshot(self) -> bytes | None:
         """One JPEG frame from the printer camera, or None when there is no camera."""

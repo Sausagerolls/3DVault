@@ -116,6 +116,9 @@ def parse_status(p: dict) -> Status:
             continue
         if alert["code"] not in {a["code"] for a in s.alerts}:
             s.alerts.append(alert)
+    for led in p.get("lights_report") or []:
+        if isinstance(led, dict) and led.get("node") == "chamber_light":
+            s.light = led.get("mode") != "off"
     return s
 
 
@@ -306,6 +309,17 @@ class BambuDriver(Driver):
 
     def cancel(self) -> None:
         self._publish({"print": {"sequence_id": "0", "command": "stop", "param": ""}})
+
+    def set_light(self, on: bool) -> None:
+        mode = "on" if on else "off"
+        self._publish({"system": {
+            "sequence_id": "0", "command": "ledctrl", "led_node": "chamber_light", "led_mode": mode,
+            "led_on_time": 500, "led_off_time": 500, "loop_times": 0, "interval_time": 0,
+        }})
+        # Show the change straight away; the printer's next report confirms it.
+        with self._lock:
+            lights = [l for l in self._state.get("print", {}).get("lights_report") or [] if l.get("node") != "chamber_light"]
+            self._state.setdefault("print", {})["lights_report"] = lights + [{"node": "chamber_light", "mode": mode}]
 
     def snapshot(self) -> bytes | None:
         if model_name(self.config.serial) in RTSP_MODELS:

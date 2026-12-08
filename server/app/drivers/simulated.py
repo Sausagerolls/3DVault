@@ -32,6 +32,7 @@ class SimulatedDriver(Driver):
         self._paused_at = 0.0
         self._fail = False
         self._ended_progress = 0.0
+        self._light = True
 
     def _elapsed(self, now: float) -> float:
         return (self._paused_at if self._state == "paused" else now) - self._started
@@ -54,7 +55,7 @@ class SimulatedDriver(Driver):
             s = Status(state=self._state, file=self._file, ams=[
                 AmsSlot(0, 0, "PLA", "#F2F2F2", 80), AmsSlot(0, 1, "PLA", "#1E1E1E", 55),
                 AmsSlot(0, 2, "PETG", "#D9302C", 100), AmsSlot(0, 3, "PLA", "#2F6FDE", 20),
-            ])
+            ], light=self._light)
             hot = self._state in ("preparing", "printing", "paused")
             heat = min(1.0, self._elapsed(time.monotonic()) / HEAT_SECONDS) if hot else 0
             s.nozzle = Temp(round(25 + 195 * heat, 1), 220 if hot else 0)
@@ -104,11 +105,15 @@ class SimulatedDriver(Driver):
             if self._state in ("preparing", "printing", "paused"):
                 self._state, self._file = "idle", ""
 
+    def set_light(self, on: bool) -> None:
+        with self._lock:
+            self._light = on
+
     def snapshot(self) -> bytes | None:
         from PIL import Image, ImageDraw
 
         s = self.status()
-        im = Image.new("RGB", (640, 360), (28, 30, 34))
+        im = Image.new("RGB", (640, 360), (28, 30, 34) if s.light else (8, 8, 10))
         d = ImageDraw.Draw(im)
         # Bed, and a part that grows with progress.
         d.polygon([(120, 300), (520, 300), (470, 230), (170, 230)], fill=(60, 64, 70))

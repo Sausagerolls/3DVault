@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.0
+
+- A light button next to Pause and Stop turns the printer's light on and off, in the web app,
+  the iPhone, iPad, Mac and Android apps, and the Home Assistant card. It shows for printers
+  that report a light 3DVault can switch: Bambu Lab printers' chamber light.
+- The Home Assistant integration (1.3.0) adds a Light entity for each such printer.
+
 ## 1.8.1
 
 - Settings > Account has a Get the Apps section with a link to the latest Android release.

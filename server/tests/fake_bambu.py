@@ -112,6 +112,7 @@ class FakePrinter:
             "gcode_state": "IDLE", "mc_percent": 0, "mc_remaining_time": 0, "layer_num": 0, "total_layer_num": 0,
             "nozzle_temper": 24.0, "nozzle_target_temper": 0, "bed_temper": 23.0, "bed_target_temper": 0,
             "subtask_name": "", "gcode_file": "", "print_error": 0,
+            "lights_report": [{"node": "chamber_light", "mode": "on"}],
             "ams": {"ams": [{"id": "0", "tray": [
                 {"id": "0", "tray_type": "PLA", "tray_color": "FFFFFFFF", "remain": 90},
                 {"id": "1", "tray_type": "PLA", "tray_color": "000000FF", "remain": 40},
@@ -139,6 +140,11 @@ class FakePrinter:
         data = json.loads(msg.payload)
         if data.get("pushing", {}).get("command") == "pushall":
             self.report(self.state)
+            return
+        led = data.get("system", {})
+        if led.get("command") == "ledctrl" and led.get("led_node") == "chamber_light":
+            print("command:", json.dumps(led), flush=True)
+            self.update(lights_report=[{"node": "chamber_light", "mode": led.get("led_mode")}])
             return
         cmd = data.get("print", {})
         self.last_command = cmd

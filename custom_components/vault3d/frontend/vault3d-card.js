@@ -319,6 +319,7 @@ class Vault3dCard extends HTMLElement {
       ["button.pause", "Pause", ""],
       ["button.resume", "Resume", "on"],
       ["button.stop", "Stop", "danger"],
+      ["light.light", st("light.light")?.state === "on" ? "Light on" : "Light off", st("light.light")?.state === "on" ? "on" : ""],
       ["button.bed_cleared", "Bed cleared", "warn"],
       ["switch.power_off_after", st("switch.power_off_after")?.state === "on" ? "Powering off after print" : "Power off after print", st("switch.power_off_after")?.state === "on" ? "on" : ""],
     ].filter(([k]) => st(k) && st(k).state !== "unavailable" && st(k).attributes.usable);
@@ -334,6 +335,10 @@ class Vault3dCard extends HTMLElement {
             const queued = Number(this._state(ids["sensor.queue_length"])?.state) || 0;
             if (!on && !confirm(`Turn the printer off when this print ends?${queued ? ` The ${queued} waiting in the queue won't start until it's back on.` : ""}`)) return;
             this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: ids[k] });
+            return;
+          }
+          if (k === "light.light") {
+            this._hass.callService("light", "toggle", { entity_id: ids[k] });
             return;
           }
           if (k === "button.pause" && !confirm("Pause this print?")) return;

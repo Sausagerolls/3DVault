@@ -37,6 +37,8 @@ data class PrinterStatus(
     val ams: List<AmsSlot>? = null,
     val message: String? = null,
     val alerts: List<PrinterAlert>? = null,
+    /** The printer's light, or null when it has none 3DVault can switch. */
+    val light: Boolean? = null,
 ) {
     val isBusy get() = state in setOf("preparing", "printing", "paused")
 }
@@ -157,6 +159,10 @@ suspend fun ApiClient.control(machine: Int, action: String) {
 }
 
 suspend fun ApiClient.bedCleared(machine: Int): Machine = call("machines/$machine/bed-cleared", "POST")
+
+suspend fun ApiClient.setLight(machine: Int, on: Boolean) {
+    send("machines/$machine/light", "PUT", json = buildJsonObject { put("on", on) })
+}
 
 suspend fun ApiClient.setPowerOffAfter(machine: Int, on: Boolean) {
     send("machines/$machine/power-off-after", "PUT", json = buildJsonObject { put("on", on) })

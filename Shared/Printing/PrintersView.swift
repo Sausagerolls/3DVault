@@ -220,6 +220,18 @@ private struct PrinterCard: View {
                     }
                     Button(role: .destructive) { confirmCancel = true } label: { Label("Stop", systemImage: "stop.fill") }
                         .buttonStyle(.bordered)
+                    if let light = s.light {
+                        Button { setLight(!light) } label: {
+                            Label(light ? "Light On" : "Light Off", systemImage: light ? "lightbulb.fill" : "lightbulb")
+                                #if os(iOS)
+                                .labelStyle(.iconOnly)
+                                #endif
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(light ? .yellow : .secondary)
+                        .help(light ? "Turn the printer's light off" : "Turn the printer's light on")
+                        .accessibilityLabel(light ? "Light on. Turn it off" : "Light off. Turn it on")
+                    }
                     #if os(iOS)
                     Spacer()
                     alarmButton(job)
@@ -425,6 +437,11 @@ private struct PrinterCard: View {
 
     private func control(_ action: String) {
         run { try await $0.control(machine: machine.id, action) }
+    }
+
+    private func setLight(_ on: Bool) {
+        let id = machine.id
+        run { try await $0.setLight(machine: id, on: on) }
     }
 
     private func setPowerOffAfter(_ on: Bool) {

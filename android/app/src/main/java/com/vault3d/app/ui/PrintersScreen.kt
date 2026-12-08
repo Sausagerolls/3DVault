@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -27,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -86,6 +90,7 @@ import com.vault3d.app.api.formatFinishTime
 import com.vault3d.app.api.formatMoney
 import com.vault3d.app.api.machines
 import com.vault3d.app.api.printJobs
+import com.vault3d.app.api.setLight
 import com.vault3d.app.api.setPowerOffAfter
 import com.vault3d.app.api.setSwitch
 import kotlinx.coroutines.Dispatchers
@@ -281,6 +286,22 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
                         onClick = { onAsk(Ask("Stop this print?", "It can't be resumed.", "Stop", true) { vault.call { it.control(m.id, "cancel") } }) },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) { Text("Stop") }
+                    s.light?.let { light ->
+                        val flip = { act { vault.call { it.setLight(m.id, !light) } } }
+                        if (light) {
+                            FilledTonalButton(onClick = flip) {
+                                Icon(Icons.Filled.Lightbulb, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Light On")
+                            }
+                        } else {
+                            OutlinedButton(onClick = flip) {
+                                Icon(Icons.Outlined.Lightbulb, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Light Off")
+                            }
+                        }
+                    }
                     if (m.hasPowerSwitch) {
                         val on = m.powerOffAfter == true
                         if (on) {

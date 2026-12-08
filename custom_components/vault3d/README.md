@@ -27,6 +27,8 @@ Each printer becomes a device with:
 - **Switch:** power off after print, for printers with a power switch attached in 3DVault. Turn
   it on during a print and 3DVault turns the printer off when the print ends and the nozzle has
   cooled, even with prints waiting in the queue. It turns itself off once the printer is off.
+- **Light:** the printer's own light, for printers that report one (Bambu Lab printers'
+  chamber light).
 - **Select:** the loaded spool, from 3DVault's spool library.
 - **Cameras:** the printer's camera and any network cameras attached to it in 3DVault. 3DVault
   shares one connection to each camera, so watching in Home Assistant doesn't take the stream

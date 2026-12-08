@@ -29,6 +29,8 @@ public struct PrinterStatus: Codable, Hashable, Sendable {
     public let message: String?
     /// Errors and warnings the printer reports. Older servers leave it out.
     public let alerts: [PrinterAlert]?
+    /// The printer's light, or nil when it has none 3DVault can switch (or the server is older).
+    public let light: Bool?
 
     public var isBusy: Bool { ["preparing", "printing", "paused"].contains(state) }
 }
@@ -531,6 +533,11 @@ extension APIClient {
     /// pause | resume | cancel
     public func control(machine: Int, _ action: String) async throws {
         _ = try await send("machines/\(machine)/\(action)", method: "POST")
+    }
+
+    /// Turn the printer's light on or off. Only for printers whose status reports `light`.
+    public func setLight(machine: Int, on: Bool) async throws {
+        _ = try await send("machines/\(machine)/light", method: "PUT", json: ["on": .bool(on)])
     }
 
     /// Set how many fresh plates are loaded in the printer's plate cycler.

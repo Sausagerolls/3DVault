@@ -79,6 +79,8 @@ export type PrinterStatus = {
   ams: { unit: number; slot: number; type: string; color: string; remaining: number | null }[];
   message: string;
   alerts?: PrinterAlert[];
+  /** The printer's light, or null when it has none 3DVault can switch. */
+  light?: boolean | null;
 };
 /** An error or warning from the printer. text is "" when its meaning isn't known. */
 export type PrinterAlert = { code: string; text: string; url: string; severity: "error" | "warning" | "info" };

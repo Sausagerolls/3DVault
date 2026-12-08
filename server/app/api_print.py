@@ -255,6 +255,21 @@ async def cancel(machine_id: int, user: User = Depends(current_user)):
     await _command(machine_id, "cancel")
 
 
+class LightIn(BaseModel):
+    on: bool
+
+
+@router.put("/machines/{machine_id}/light", status_code=204)
+async def light(machine_id: int, body: LightIn, user: User = Depends(current_user)):
+    """Turn the printer's light on or off. status.light says whether a printer has one."""
+    try:
+        driver = manager.driver(machine_id)
+        await asyncio.to_thread(driver.set_light, body.on)
+    except DriverError as e:
+        raise HTTPException(409, str(e))
+    manager.wake()
+
+
 @router.post("/machines/{machine_id}/bed-cleared")
 def bed_cleared(machine_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     m = _machine(db, machine_id)

@@ -73,6 +73,9 @@ class VaultClient:
     async def power_off_after(self, machine_id: int, on: bool) -> None:
         await self._request("PUT", f"/machines/{machine_id}/power-off-after", json={"on": on})
 
+    async def set_light(self, machine_id: int, on: bool) -> None:
+        await self._request("PUT", f"/machines/{machine_id}/light", json={"on": on})
+
     async def bed_cleared(self, machine_id: int) -> None:
         await self._request("POST", f"/machines/{machine_id}/bed-cleared")
 

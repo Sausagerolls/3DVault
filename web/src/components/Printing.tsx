@@ -17,7 +17,7 @@ import {
   BASE,
 } from "../api";
 import { useUser } from "../App";
-import { Modal, useToast } from "./ui";
+import { Icon, Modal, useToast } from "./ui";
 import { LoadedSpool, money } from "./Spools";
 import { SwitchToggles } from "./HomeSwitches";
 
@@ -198,6 +198,7 @@ function PrinterCard({ m }: { m: Machine }) {
               <button className="small" disabled={s.state !== "printing"} onClick={() => act("pause", "Pause this print?")}>Pause</button>
             )}
             <button className="small danger" onClick={() => act("cancel", "Stop this print? It can't be resumed.")}>Stop</button>
+            <LightButton m={m} />
             <PowerOffAfter m={m} />
           </div>
         </div>
@@ -940,6 +941,31 @@ export function LayerPreview({ fileId, plate, bed }: { fileId: number; plate: nu
       </div>
       <input type="range" min={0} max={Math.max(0, s.layers - 1)} value={index} onChange={(e) => setIndex(Number(e.target.value))} />
     </div>
+  );
+}
+
+/** Switches the printer's light, for printers that report one. */
+function LightButton({ m }: { m: Machine }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [pending, setPending] = useState(false);
+  if (m.status.light == null) return null;
+  const on = m.status.light;
+  const flip = async () => {
+    setPending(true);
+    try {
+      await api(`/machines/${m.id}/light`, { method: "PUT", json: { on: !on } });
+      qc.invalidateQueries({ queryKey: ["machines"] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <button className={`small ${on ? "primary" : ""}`} disabled={pending} onClick={flip} title={on ? "Turn the printer's light off" : "Turn the printer's light on"}>
+      <Icon name="light" size={14} /> {on ? "Light on" : "Light off"}
+    </button>
   );
 }
 
