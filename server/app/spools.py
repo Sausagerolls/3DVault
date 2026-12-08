@@ -163,6 +163,7 @@ def spool_out(db: Session, s: Spool | None, usage: dict | None = None) -> dict |
     on = db.query(Machine).filter(Machine.spool_id == s.id).first()
     used = usage.get(s.id) if usage is not None else _usage(db, [s.id]).get(s.id)
     cpg = cost_per_g(s)
+    printing = in_use(db, s, on)[1] if on else 0
     return {
         "id": s.id,
         "brand": s.brand,
@@ -171,7 +172,9 @@ def spool_out(db: Session, s: Spool | None, usage: dict | None = None) -> dict |
         "colour": s.colour,
         "diameter": s.diameter,
         "weight_g": s.weight_g,
-        "left_g": round(max(s.left_g or 0, 0), 1),
+        "left_g": round(max((s.left_g or 0) - printing, 0), 1),
+        # Taken so far by the print running now, counted in left_g but not yet stored.
+        "printing_g": round(printing, 1),
         "empty_weight_g": s.empty_weight_g,
         "price": s.price,
         "cost_per_kg": round(cpg * 1000, 2) if cpg else None,
@@ -294,13 +297,49 @@ def change_spool(db: Session, machine: Machine, spool_id: int | None) -> None:
     machine.spool_loaded_at = utcnow() if spool_id else None
 
 
+def _counts(machine: Machine, job: PrintJob) -> bool:
+    """Whether the loaded spool gives the job's filament (see use_filament)."""
+    return not ("spool_from" not in (job.options or {}) and machine.spool_loaded_at and job.started_at and machine.spool_loaded_at > job.started_at)
+
+
+def in_use(db: Session, spool: Spool, machine: Machine) -> tuple[PrintJob | None, float]:
+    """The print running on the spool's printer and the grams it has taken from the spool so
+    far. Prints only take their filament off the spool when they end, so what's left shown
+    while printing subtracts this."""
+    active = (
+        db.query(PrintJob)
+        .filter(PrintJob.machine_id == machine.id, PrintJob.state.in_(ACTIVE_STATES), PrintJob.started_at.isnot(None))
+        .order_by(PrintJob.id)
+        .first()
+    )
+    if active is None or (active.options or {}).get("plate_swap_job") or not _counts(machine, active):
+        return None, 0
+    grams, _ = job_filament(active, spool.diameter)
+    start = float((active.options or {}).get("spool_from", 0) or 0)
+    upto = used_share(active)[0]
+    if not grams or upto <= start:
+        return active, 0
+    return active, grams * (upto - start) / 100
+
+
+def settle(db: Session, spool: Spool) -> None:
+    """Take what a running print has used so far off the spool now, before what's left is set
+    by hand (from weighing it, say), so the end of the print doesn't take it again."""
+    m = db.query(Machine).filter(Machine.spool_id == spool.id).first()
+    if m is None:
+        return
+    active, grams = in_use(db, spool, m)
+    if active is not None and grams > 0:
+        _take(db, active, spool, used_share(active)[0])
+
+
 def use_filament(db: Session, machine: Machine, job: PrintJob, outcome: str) -> None:
     """Record a print's filament and cost when it ends, taking it off the loaded spool. Any part
     already taken from an earlier spool (see change_spool) isn't counted again."""
     if not job.started_at or outcome not in ("finished", "failed", "cancelled"):
         return
     spool = loaded(db, machine)
-    if "spool_from" not in (job.options or {}) and machine.spool_loaded_at and machine.spool_loaded_at > job.started_at:
+    if not _counts(machine, job):
         # Loaded partway through before 3DVault noted how far the print had got: the share it
         # gave isn't known, so only the print's filament is recorded.
         spool = None

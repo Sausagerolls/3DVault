@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.2
+
+- Spools: what's left on a spool now goes down while a print runs, instead of all at once
+  when the print ends. Entering what's left by hand during a print (after weighing the spool,
+  say) is no longer counted twice when the print finishes.
+
 ## 1.9.1
 
 No server changes; this release carries the Android app.

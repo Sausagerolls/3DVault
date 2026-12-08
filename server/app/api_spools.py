@@ -81,6 +81,9 @@ def create_spool(body: SpoolIn, db: Session = Depends(get_db), user: User = Depe
 @router.patch("/spools/{spool_id}")
 def update_spool(spool_id: int, body: SpoolIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     s = _spool(db, spool_id)
+    if body.left_g is not None:
+        # What's left is entered as it is now, part way through any print running on it.
+        spools.settle(db, s)
     _apply(s, body, new=False)
     if body.finished is not None:
         s.finished_at = utcnow() if body.finished else None
