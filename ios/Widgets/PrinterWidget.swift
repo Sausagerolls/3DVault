@@ -118,6 +118,8 @@ struct PrinterWidget: Widget {
 
 struct PrinterWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    /// The system's margins, so text stays clear of the widget's rounded corners.
+    @Environment(\.widgetContentMargins) private var margins
     let entry: PrinterEntry
 
     var body: some View {
@@ -143,18 +145,26 @@ struct PrinterWidgetView: View {
             .containerBackground(.clear, for: .widget)
         case .systemSmall:
             camera
-                .overlay(alignment: .bottomLeading) { details(compact: true).padding(10) }
+                .overlay(alignment: .bottomLeading) {
+                    details(compact: true)
+                        .padding(.leading, max(margins.leading - 6, 8)).padding(.trailing, max(margins.trailing - 6, 8))
+                        .padding(.bottom, max(margins.bottom - 6, 8))
+                }
                 .containerBackground(.black, for: .widget)
         case .systemMedium:
             HStack(spacing: 0) {
                 camera.frame(maxWidth: .infinity)
-                details(compact: false).padding(12).frame(width: 150, alignment: .leading)
+                details(compact: false)
+                    .padding(.leading, 12).padding(.trailing, max(margins.trailing, 12)).padding(.vertical, max(margins.top, 12))
+                    .frame(width: 160, alignment: .leading)
             }
             .containerBackground(.black, for: .widget)
         default:
             VStack(spacing: 0) {
                 camera.frame(maxHeight: .infinity)
-                details(compact: false).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                details(compact: false)
+                    .padding(.horizontal, max(margins.leading, 14)).padding(.top, 12).padding(.bottom, max(margins.bottom, 14))
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .containerBackground(.black, for: .widget)
         }
@@ -162,8 +172,11 @@ struct PrinterWidgetView: View {
 
     @ViewBuilder private var camera: some View {
         if let image = entry.image {
-            Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
-                .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+            // The picture fills the space it's given. Sized by a clear rectangle, as a filled
+            // picture on its own takes its own (wider) size and pushes the details off the edge.
+            Color.clear
+                .overlay { Image(uiImage: image).resizable().aspectRatio(contentMode: .fill) }
+                .clipped()
                 .overlay(alignment: .topTrailing) {
                     // The picture is a snapshot, so say how old it is.
                     Text(entry.date, style: .time)
@@ -197,7 +210,7 @@ struct PrinterWidgetView: View {
                         Text("\(Int(entry.progress))%").font((compact ? Font.caption : .title3).weight(.bold).monospacedDigit())
                         Spacer(minLength: 4)
                         if compact {
-                            countdown.font(.caption2.monospacedDigit())
+                            countdown.font(.caption2.monospacedDigit()).frame(maxWidth: 60, alignment: .trailing)
                         } else if let l = entry.layer, let t = entry.totalLayers {
                             Text("\(l)/\(t)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                         }
@@ -205,7 +218,8 @@ struct PrinterWidgetView: View {
                     ProgressView(value: entry.progress, total: 100).tint(ProSettings.theme.color)
                     if !compact {
                         HStack(spacing: 4) {
-                            countdown
+                            // A countdown takes all the width it's offered, so give it a limit.
+                            countdown.frame(maxWidth: 60, alignment: .leading)
                             Spacer(minLength: 4)
                             if entry.state == "printing", let end = entry.endDate, end > .now {
                                 Text(large ? "Done about \(formatFinishTime(end))" : formatFinishTime(end))
@@ -235,7 +249,7 @@ struct PrinterWidgetView: View {
         if entry.state == "paused" {
             Text("Paused")
         } else if entry.state == "printing", let end = entry.endDate, end > .now {
-            Text(timerInterval: Date.now...end, countsDown: true)
+            Text(timerInterval: Date.now...end, countsDown: true).multilineTextAlignment(.trailing)
         } else {
             Text(stateLabel)
         }
