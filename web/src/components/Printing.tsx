@@ -217,8 +217,28 @@ function PrinterCard({ m }: { m: Machine }) {
                 ? "The plate cycler swaps the plate before the next print."
                 : "Load plates into the plate cycler, or clear the bed, before the next print starts."
               : "Clear the bed before the next print starts."}
+            {m.next_short && (
+              <>
+                <br />
+                Load a new spool too: {m.next_short.name} needs about {Math.round(m.next_short.needs_g)} g, and only about {Math.round(m.next_short.left_g)} g is
+                left. Choose the new spool above, then confirm the bed is clear.
+              </>
+            )}
           </span>
-          <button className="small primary" disabled={busy} onClick={() => act("bed-cleared")}>Bed cleared</button>
+          <button
+            className="small primary"
+            disabled={busy}
+            onClick={() =>
+              act(
+                "bed-cleared",
+                m.next_short
+                  ? `${m.next_short.name} needs about ${Math.round(m.next_short.needs_g)} g of filament, but only about ${Math.round(m.next_short.left_g)} g is left on the loaded spool. Start it anyway?`
+                  : undefined,
+              )
+            }
+          >
+            Bed cleared
+          </button>
         </div>
       )}
       <div className="row" style={{ gap: 8 }}>

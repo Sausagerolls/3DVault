@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.3
+
+- Printers: when the next print in the queue needs more filament than is left on the loaded
+  spool, the apps say so where they ask you to clear the bed. Confirming the bed is clear asks
+  which spool you've loaded (iPhone, iPad and Mac), or whether to start anyway (web and Android).
+
 ## 1.9.2
 
 - Spools: what's left on a spool now goes down while a print runs, instead of all at once

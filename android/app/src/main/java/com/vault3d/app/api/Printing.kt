@@ -120,6 +120,10 @@ data class PrintJob(
     val isActive get() = state in setOf("uploading", "printing", "paused")
 }
 
+/** A waiting print that needs more filament than the loaded spool has left. */
+@Serializable
+data class ShortPrint(val jobId: Int, val name: String = "", val needsG: Double = 0.0, val leftG: Double = 0.0)
+
 /** A printer 3DVault can send jobs to. */
 @Serializable
 data class Machine(
@@ -140,6 +144,8 @@ data class Machine(
     val queueG: Double? = null,
     val queueCost: Double? = null,
     val queueWarnings: Int? = null,
+    /** The next print, when the loaded spool hasn't enough filament for it. Only set between prints. */
+    val nextShort: ShortPrint? = null,
     val switches: List<HomeSwitch>? = null,
     val powerOffAfter: Boolean? = null,
     val swapPending: Boolean? = null,

@@ -270,9 +270,26 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
             }
 
             if (m.needsClear && !busy) {
+                val short = m.nextShort
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Clear the bed before the next print starts.", color = Color(0xFFD9822B), modifier = Modifier.weight(1f))
-                    Button(onClick = { act { vault.call { it.bedCleared(m.id) } } }) { Text("Bed Cleared") }
+                    Text(
+                        "Clear the bed before the next print starts." + (short?.let {
+                            "\nLoad a new spool too: ${it.name} needs about ${it.needsG.roundToInt()} g, and only about ${it.leftG.roundToInt()} g is left."
+                        } ?: ""),
+                        color = Color(0xFFD9822B), modifier = Modifier.weight(1f),
+                    )
+                    Button(onClick = {
+                        if (short == null) {
+                            act { vault.call { it.bedCleared(m.id) } }
+                        } else {
+                            onAsk(Ask(
+                                "Load a new spool?",
+                                "${short.name} needs about ${short.needsG.roundToInt()} g of filament, but only about ${short.leftG.roundToInt()} g is left on the loaded spool. " +
+                                    "Load a new spool and choose it in the spool library on the web or the iPhone or Mac app, or start the print with this spool anyway.",
+                                "Start Anyway", false,
+                            ) { vault.call { it.bedCleared(m.id) } })
+                        }
+                    }) { Text("Bed Cleared") }
                 }
             }
 

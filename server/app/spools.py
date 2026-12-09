@@ -356,6 +356,22 @@ def job_costs(db: Session, job: PrintJob, spool: Spool | None) -> dict:
     return {"filament_g": grams, "cost": round(grams * cpg, 4) if grams and cpg else None}
 
 
+def next_short(db: Session, machine: Machine, active: PrintJob | None, waiting: list[PrintJob]) -> dict | None:
+    """The next print in the queue, when the loaded spool hasn't enough filament left for it.
+
+    Only between prints: the apps ask for a fresh spool when someone clears the bed.
+    """
+    spool = loaded(db, machine)
+    if spool is None or active is not None or not waiting:
+        return None
+    job = waiting[0]
+    grams, _ = job_filament(job, spool.diameter)
+    left = spool.left_g or 0
+    if not grams or grams + MARGIN_G <= left:
+        return None
+    return {"job_id": job.id, "name": job.model_name or job.file_name, "needs_g": round(grams, 1), "left_g": round(max(left, 0), 1)}
+
+
 def queue_warnings(db: Session, machine: Machine, active: PrintJob | None, waiting: list[PrintJob]) -> dict[int, str]:
     """A warning for each waiting job that won't fit on the spool or was sliced for another material.
 

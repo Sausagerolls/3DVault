@@ -121,6 +121,8 @@ def _machine_out(db: Session, m: Machine) -> dict:
         "queue_cost": _queue_cost(waiting, spool),
         # Waiting prints that may not fit on the spool or were sliced for another material.
         "queue_warnings": len(warnings),
+        # The next print, when the loaded spool hasn't enough filament for it.
+        "next_short": spools.next_short(db, m, active, waiting),
     }
 
 

@@ -155,6 +155,8 @@ export type Machine = {
   queue_cost?: number | null;
   /** Waiting prints that may not fit on the spool or were sliced for another material. */
   queue_warnings?: number;
+  /** The next print, when the loaded spool hasn't enough filament for it. Only set between prints. */
+  next_short?: { job_id: number; name: string; needs_g: number; left_g: number } | null;
   /** Home Assistant switches attached to the printer. Older servers leave it out. */
   switches?: HomeSwitch[];
   power_off_after?: boolean;

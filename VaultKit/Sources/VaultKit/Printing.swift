@@ -97,12 +97,23 @@ public struct Machine: Codable, Hashable, Identifiable, Sendable {
     public let queueCost: Double?
     /// Waiting prints that may not fit on the spool or were sliced for another material.
     public let queueWarnings: Int?
+    /// The next print, when the loaded spool hasn't enough filament left for it. Only set between
+    /// prints. Older servers leave it out.
+    public let nextShort: ShortPrint?
     /// Home Assistant switches attached to the printer. Older servers leave it out.
     public let switches: [HomeSwitch]?
     /// The power switches go off once the current print ends. Older servers leave it out.
     public let powerOffAfter: Bool?
 
     public var hasPowerSwitch: Bool { switches?.contains { $0.role == "power" } ?? false }
+}
+
+/// A waiting print that needs more filament than the loaded spool has left.
+public struct ShortPrint: Codable, Hashable, Sendable {
+    public let jobId: Int
+    public let name: String
+    public let needsG: Double
+    public let leftG: Double
 }
 
 /// A Home Assistant switch, light, fan or toggle attached to a printer.

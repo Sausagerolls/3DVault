@@ -149,6 +149,10 @@ private struct PrinterCard: View {
     @State private var pickingFile = false
     @State private var uploading = false
     @State private var uploadNote: String?
+    /// Asking for a fresh spool before the next print, which needs more than is left.
+    @State private var askSpool = false
+    @State private var spoolChoices: [Spool] = []
+    @State private var addingSpool = false
 
     private var s: PrinterStatus { machine.status }
 
@@ -269,12 +273,35 @@ private struct PrinterCard: View {
 
             if machine.needsClear {
                 HStack {
-                    Label(clearMessage, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout).foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(clearMessage, systemImage: "exclamationmark.triangle.fill")
+                        if let short = machine.nextShort {
+                            Label("Load a new spool too: \(short.name) needs about \(Int(short.needsG.rounded())) g, and only about \(Int(short.leftG.rounded())) g is left.",
+                                  systemImage: "circle.circle")
+                        }
+                    }
+                    .font(.callout).foregroundStyle(.orange)
                     Spacer()
-                    Button("Bed Cleared") { clearBed() }
+                    Button("Bed Cleared") { bedClearedTapped() }
                         .buttonStyle(.borderedProminent)
                         .disabled(busy || s.isBusy)
+                }
+                .confirmationDialog("Load a new spool?", isPresented: $askSpool, titleVisibility: .visible) {
+                    ForEach(spoolChoices) { sp in
+                        Button("Loaded \(sp.title) · \(sp.material) · \(Int(sp.leftG)) g") { loadAndClear(sp.id) }
+                    }
+                    Button("New Spool…") { addingSpool = true }
+                    Button("Print With This Spool") { clearBed() }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    if let short = machine.nextShort {
+                        Text("\(short.name) needs about \(Int(short.needsG.rounded())) g of filament, but only about \(Int(short.leftG.rounded())) g is left on \(machine.spool?.title ?? "the spool"). Choose the spool you've loaded; the print starts once you do.")
+                    }
+                }
+                .sheet(isPresented: $addingSpool) {
+                    NavigationStack {
+                        SpoolEditor(draft: SpoolDraft()) { saved in loadAndClear(saved.id) }
+                    }
                 }
             }
 
@@ -485,6 +512,26 @@ private struct PrinterCard: View {
 
     private func clearBed() {
         run { try await $0.bedCleared(machine: machine.id) }
+    }
+
+    /// When the next print won't fit on the spool, ask which spool was loaded before starting it.
+    private func bedClearedTapped() {
+        guard let short = machine.nextShort, let client = state.client else { return clearBed() }
+        Task {
+            let all = (try? await client.spools()) ?? []
+            // Spools with enough for the print come first; the rest stay choosable.
+            spoolChoices = all.filter { $0.id != machine.spool?.id }
+                .sorted { ($0.leftG >= short.needsG ? 0 : 1, -$0.leftG) < ($1.leftG >= short.needsG ? 0 : 1, -$1.leftG) }
+                .prefix(8).map { $0 }
+            askSpool = true
+        }
+    }
+
+    private func loadAndClear(_ spool: Int) {
+        run { client in
+            _ = try await client.loadSpool(machine: machine.id, spool: spool)
+            _ = try await client.bedCleared(machine: machine.id)
+        }
     }
 
     private func run(_ op: @escaping (APIClient) async throws -> Void) {
