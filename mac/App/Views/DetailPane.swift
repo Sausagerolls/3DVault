@@ -205,23 +205,39 @@ struct ModelDetailView: View {
         }
     }
 
+    /// The file picked in the file list, when a slicer can open it. Print and Open in use it
+    /// rather than the model's main file.
+    private func selectedFile(_ m: ModelDetail) -> VaultFile? {
+        m.files.first { $0.id == viewFile && $0.isSliceable }
+    }
+
+    private func openInSlicer(_ m: ModelDetail, _ slicer: Slicer) {
+        Task {
+            if let f = selectedFile(m) {
+                await ModelActions.openFile(f, modelId: m.id, slicer: slicer, state: state)
+            } else {
+                await ModelActions.openInSlicer([m.id], slicer: slicer, state: state)
+            }
+        }
+    }
+
     private func actions(_ m: ModelDetail) -> some View {
-        HStack {
+        let selected = selectedFile(m)
+        return HStack {
             if !readOnly && !printableFiles(m).isEmpty {
-                Button { printing = PrintTarget(fileId: nil) } label: { Label("Print…", systemImage: "printer.fill") }
+                Button { printing = PrintTarget(fileId: selected?.id) } label: { Label("Print…", systemImage: "printer.fill") }
                     .buttonStyle(.borderedProminent)
                     .help("Send to a printer, slicing on the server if needed")
             }
             if let preferred = Slicer.installed.first(where: { $0.id == preferredSlicer }) ?? Slicer.preferred {
-                Button {
-                    Task { await ModelActions.openInSlicer([m.id], slicer: preferred, state: state) }
-                } label: {
-                    Label("Open in \(preferred.name)", systemImage: "printer")
+                Button { openInSlicer(m, preferred) } label: {
+                    Label(selected == nil ? "Open in \(preferred.name)" : "Open File in \(preferred.name)", systemImage: "printer")
                 }
                 .buttonStyle(.borderedProminent)
+                .help(selected.map { "Open \($0.name) in \(preferred.name)" } ?? "Open the model in \(preferred.name)")
                 Menu {
                     ForEach(Slicer.installed) { s in
-                        Button("Open in \(s.name)") { Task { await ModelActions.openInSlicer([m.id], slicer: s, state: state) } }
+                        Button("Open in \(s.name)") { openInSlicer(m, s) }
                     }
                     Divider()
                     // Also in Settings > Slicer.
@@ -300,6 +316,9 @@ struct ModelDetailView: View {
                             .help("Open in \(s.name)")
                     }
                 }
+                .padding(.horizontal, 4).padding(.vertical, 2)
+                // The picked file, which Print and Open in use.
+                .background(f.id == viewFile ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 6))
                 .contentShape(Rectangle())
                 // Double-click opens the file in its app; a click shows it in the viewer, or in
                 // Quick Look when it has no preview.

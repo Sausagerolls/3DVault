@@ -302,7 +302,8 @@ struct ModelDetailView: View {
         let iconsOnly = canPrint && sizeClass == .compact
         return HStack(spacing: 10) {
             if canPrint {
-                Button { printing = PrintTarget(fileId: nil) } label: {
+                // The file picked in the file list, if a printer can take it; else the main file.
+                Button { printing = PrintTarget(fileId: m.files.first { $0.id == viewFile && $0.isSliceable }?.id) } label: {
                     Label("Print", systemImage: "printer").lineLimit(1).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
