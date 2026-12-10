@@ -1,3 +1,4 @@
+import QuickLook
 import SwiftUI
 import VaultKit
 
@@ -26,6 +27,12 @@ struct ModelDetailView: View {
     @State private var model: ModelDetail?
     @State private var error: String?
     @State private var viewFile: Int?
+    /// Watched so the Open in button follows a change of default slicer at once.
+    @AppStorage(Slicer.preferenceKey) private var preferredSlicer = ""
+    /// Bumped to scroll back up to the viewer after picking a file further down.
+    @State private var showViewer = 0
+    /// A file without a 3D preview (a PDF, say), open in Quick Look.
+    @State private var quickLook: URL?
     @State private var hoveredFile: Int?
     @State private var wireframe = false
     @State private var notes = ""
@@ -109,19 +116,24 @@ struct ModelDetailView: View {
     @ViewBuilder
     private func content(_ m: ModelDetail) -> some View {
         let shown = m.files.first { $0.id == viewFile } ?? m.files.first { $0.id == m.previewFileId } ?? m.files.first { $0.hasPreview } ?? m.files.first { $0.hasThumb }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                viewer(shown)
-                header(m)
-                actions(m)
-                if !readOnly { statusBox(m) }
-                filesBox(m)
-                detailsBox(m)
-                notesBox(m)
-                flagsBox(m)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    viewer(shown).id("viewer")
+                    header(m)
+                    actions(m)
+                    if !readOnly { statusBox(m) }
+                    filesBox(m)
+                    detailsBox(m)
+                    notesBox(m)
+                    flagsBox(m)
+                }
+                .padding(16)
             }
-            .padding(16)
+            // The viewer is at the top, out of sight once the file list is scrolled to.
+            .onChange(of: showViewer) { withAnimation { proxy.scrollTo("viewer", anchor: .top) } }
         }
+        .quickLookPreview($quickLook)
     }
 
     private func viewer(_ file: VaultFile?) -> some View {
@@ -200,7 +212,7 @@ struct ModelDetailView: View {
                     .buttonStyle(.borderedProminent)
                     .help("Send to a printer, slicing on the server if needed")
             }
-            if let preferred = Slicer.preferred {
+            if let preferred = Slicer.installed.first(where: { $0.id == preferredSlicer }) ?? Slicer.preferred {
                 Button {
                     Task { await ModelActions.openInSlicer([m.id], slicer: preferred, state: state) }
                 } label: {
@@ -209,7 +221,12 @@ struct ModelDetailView: View {
                 .buttonStyle(.borderedProminent)
                 Menu {
                     ForEach(Slicer.installed) { s in
-                        Button(s.name) { Task { await ModelActions.openInSlicer([m.id], slicer: s, state: state) } }
+                        Button("Open in \(s.name)") { Task { await ModelActions.openInSlicer([m.id], slicer: s, state: state) } }
+                    }
+                    Divider()
+                    // Also in Settings > Slicer.
+                    Picker("Default Slicer", selection: Binding(get: { preferred.id }, set: { preferredSlicer = $0 })) {
+                        ForEach(Slicer.installed) { Text($0.name).tag($0.id) }
                     }
                 } label: { EmptyView() }
                 .menuStyle(.borderlessButton)
@@ -284,7 +301,19 @@ struct ModelDetailView: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .onTapGesture { if f.hasThumb || f.hasPreview { viewFile = f.id } }
+                // Double-click opens the file in its app; a click shows it in the viewer, or in
+                // Quick Look when it has no preview.
+                .onTapGesture(count: 2) { Task { await ModelActions.openFile(f, modelId: m.id, state: state) } }
+                .onTapGesture {
+                    if f.hasThumb || f.hasPreview {
+                        viewFile = f.id
+                        showViewer += 1
+                    } else {
+                        Task {
+                            do { quickLook = try await state.files.local(f, modelId: m.id) } catch { state.report(error) }
+                        }
+                    }
+                }
                 .onDrag { state.files.dragProvider(f, modelId: m.id) }
                 .task(id: hoveredFile == f.id) {
                     // Fetched ahead so a drop into a slicer gets a real file (see FileCache.prefetch).
@@ -297,6 +326,9 @@ struct ModelDetailView: View {
                 }
                 .contextMenu {
                     Button("Open") { Task { await ModelActions.openFile(f, modelId: m.id, state: state) } }
+                    Button("Quick Look") {
+                        Task { do { quickLook = try await state.files.local(f, modelId: m.id) } catch { state.report(error) } }
+                    }
                     ForEach(Slicer.installed) { s in
                         Button("Open in \(s.name)") { Task { await ModelActions.openFile(f, modelId: m.id, slicer: s, state: state) } }
                     }

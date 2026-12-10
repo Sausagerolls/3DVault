@@ -9,7 +9,7 @@ struct Slicer: Identifiable, Hashable {
 
     static let all: [Slicer] = [
         Slicer(id: "bambu", name: "Bambu Studio", bundleIds: ["com.bambulab.bambu-studio"], appNames: ["BambuStudio.app", "Bambu Studio.app"]),
-        Slicer(id: "orca", name: "OrcaSlicer", bundleIds: ["com.softfever3d.orca-slicer"], appNames: ["OrcaSlicer.app"]),
+        Slicer(id: "orca", name: "OrcaSlicer", bundleIds: ["com.orcaslicer.OrcaSlicer", "com.softfever3d.orca-slicer"], appNames: ["OrcaSlicer.app"]),
         Slicer(id: "prusa", name: "PrusaSlicer", bundleIds: ["com.prusa3d.slic3r", "com.prusa3d.slic3r/"], appNames: ["PrusaSlicer.app", "Original Prusa Drivers/PrusaSlicer.app"]),
         Slicer(id: "cura", name: "UltiMaker Cura", bundleIds: ["nl.ultimaker.cura", "com.ultimaker.cura"], appNames: ["UltiMaker Cura.app", "Ultimaker Cura.app"]),
     ]

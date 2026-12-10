@@ -1,4 +1,5 @@
 import PhotosUI
+import QuickLook
 import SwiftUI
 import VaultKit
 
@@ -9,6 +10,10 @@ struct ModelDetailView: View {
     @State private var model: ModelDetail?
     @State private var error: String?
     @State private var viewFile: Int?
+    /// Bumped to scroll back up to the viewer after picking a file further down.
+    @State private var showViewer = 0
+    /// A file without a 3D preview (a PDF, say), open in Quick Look.
+    @State private var quickLook: URL?
     @State private var wireframe = false
     @State private var fullScreen = false
     @State private var notes = ""
@@ -94,22 +99,27 @@ struct ModelDetailView: View {
 
     @ViewBuilder
     private func content(_ m: ModelDetail) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                viewer(shownFile(m), height: 340)
-                header(m)
-                actions(m)
-                if !readOnly { statusBox(m) }
-                photosBox(m)
-                filesBox(m)
-                detailsBox(m)
-                notesBox(m)
-                flagsBox(m)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    viewer(shownFile(m), height: 340).id("viewer")
+                    header(m)
+                    actions(m)
+                    if !readOnly { statusBox(m) }
+                    photosBox(m)
+                    filesBox(m)
+                    detailsBox(m)
+                    notesBox(m)
+                    flagsBox(m)
+                }
+                .padding(16)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
             }
-            .padding(16)
-            .frame(maxWidth: 760)
-            .frame(maxWidth: .infinity)
+            // The viewer is at the top, out of sight once the file list is scrolled to.
+            .onChange(of: showViewer) { withAnimation { proxy.scrollTo("viewer", anchor: .top) } }
         }
+        .quickLookPreview($quickLook)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(m.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -426,11 +436,12 @@ struct ModelDetailView: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .onTapGesture { if f.hasThumb || f.hasPreview { viewFile = f.id } }
+                .onTapGesture { openFile(f, m) }
                 .contextMenu {
                     if f.hasPreview || f.hasThumb {
-                        Button { viewFile = f.id } label: { Label("View", systemImage: "eye") }
+                        Button { view(f) } label: { Label("View", systemImage: "eye") }
                     }
+                    Button { quickLookFile(f, m) } label: { Label("Open", systemImage: "doc.text.magnifyingglass") }
                     Button { Task { await ModelActions.shareFile(f, modelId: m.id, state: state) } } label: { Label("Share…", systemImage: "square.and.arrow.up") }
                     Button { Task { await ModelActions.shareFile(f, modelId: m.id, airDrop: true, state: state) } } label: { Label("Send to Mac", systemImage: "laptopcomputer.and.arrow.down") }
                     if f.hasThumb && !readOnly {
@@ -449,7 +460,29 @@ struct ModelDetailView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
             }
-            Text("Tap a file to view it. Touch and hold to share or delete it.").font(.caption).foregroundStyle(.tertiary)
+            Text("Tap a file to view or open it. Touch and hold to share or delete it.").font(.caption).foregroundStyle(.tertiary)
+        }
+    }
+
+    /// Show a file in the viewer at the top, or open one without a preview in Quick Look.
+    private func openFile(_ f: VaultFile, _ m: ModelDetail) {
+        if f.hasPreview || f.hasThumb { view(f) } else { quickLookFile(f, m) }
+    }
+
+    private func view(_ f: VaultFile) {
+        viewFile = f.id
+        showViewer += 1
+    }
+
+    private func quickLookFile(_ f: VaultFile, _ m: ModelDetail) {
+        Task {
+            state.preparing = "Opening \(f.name)…"
+            defer { state.preparing = nil }
+            do {
+                quickLook = try await state.files.local(f, modelId: m.id)
+            } catch {
+                state.report(error)
+            }
         }
     }
 

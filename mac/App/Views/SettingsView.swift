@@ -82,7 +82,8 @@ private struct SlicerPane: View {
     var body: some View {
         Form {
             Section {
-                Picker("Open models in", selection: $preferredSlicer) {
+                // Shows the slicer in use, which is the first one found until one is chosen.
+                Picker("Open models in", selection: Binding(get: { Slicer.preferred?.id ?? preferredSlicer }, set: { preferredSlicer = $0 })) {
                     ForEach(Slicer.installed) { Text($0.name).tag($0.id) }
                     if Slicer.installed.isEmpty { Text("No slicers found").tag("") }
                 }
