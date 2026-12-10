@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api, ApiError, BASE, directOrigin, formatBytes, type CameraConfig, type StorageDrive, type StorageStatus, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
+import { api, ApiError, BASE, directOrigin, formatBytes, type CameraConfig, type CameraDevice, type StorageDrive, type StorageStatus, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
 import { HomeAssistantSettings, MachineSwitches } from "../components/HomeSwitches";
 import { useUser } from "../App";
 import { APP_LINKS } from "../appLinks";
@@ -670,6 +670,7 @@ function MachineCameras({ machineId }: { machineId: number }) {
   const qc = useQueryClient();
   const run = useRun();
   const [form, setForm] = useState<CameraForm | null>(null);
+  const devices = useQuery({ queryKey: ["camera-devices"], queryFn: () => api<CameraDevice[]>("/cameras/devices"), enabled: !!form, staleTime: 5000 });
   const [preview, setPreview] = useState<{ url?: string; error?: string; loading?: boolean } | null>(null);
   useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url); }, [preview?.url]);
   const changed = () => {
@@ -722,7 +723,7 @@ function MachineCameras({ machineId }: { machineId: number }) {
         )}
       </div>
       <p className="dim" style={{ margin: 0, fontSize: 13 }}>
-        IP cameras on your network, shown alongside the printer's own camera. You can switch between them on the printer's card.
+        IP cameras on your network, or USB cameras plugged into the server, shown alongside the printer's own camera. You can switch between them on the printer's card.
       </p>
       {!!cameras.data?.length && (
         <table className="list">
@@ -759,9 +760,24 @@ function MachineCameras({ machineId }: { machineId: number }) {
             Address
             <input value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="rtsp://192.168.1.50:554/stream1" autoComplete="off" spellCheck={false} />
             <span className="faint" style={{ fontSize: 12 }}>
-              An RTSP stream (rtsp://), an MJPEG stream or a JPEG snapshot address (http://). The camera's manual or app lists them.
+              An RTSP stream (rtsp://), an MJPEG stream or a JPEG snapshot address (http://). The camera's manual or app lists them. For a USB camera plugged into the server, its device, such as /dev/video0.
             </span>
           </label>
+          {!!devices.data?.length && (
+            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+              <span className="dim" style={{ fontSize: 13 }}>USB cameras on the server:</span>
+              {devices.data.map((d) => (
+                <button
+                  key={d.path}
+                  className="small"
+                  title={`${d.path}${d.bus ? ` · ${d.bus}` : ""}`}
+                  onClick={() => setForm({ ...form, url: d.path, name: form.name.trim() ? form.name : d.name, username: "", password: "" })}
+                >
+                  {d.name} ({d.path})
+                </button>
+              ))}
+            </div>
+          )}
           <label>
             User name
             <input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} autoComplete="off" />

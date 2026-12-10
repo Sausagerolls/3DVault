@@ -19,3 +19,6 @@ services:
       - ./library:/library   # model folders, browsable over SMB
       - ./data:/data         # database, thumbnails, previews
       - ./inbox:/inbox       # drop files here to auto-import
+    # A USB camera plugged into this machine, to watch a printer with. Add one line per camera.
+    # devices:
+    #   - /dev/video0:/dev/video0

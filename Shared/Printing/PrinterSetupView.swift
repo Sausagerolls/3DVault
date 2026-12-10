@@ -500,6 +500,7 @@ struct CameraEditor: View {
     @State private var saving = false
     @State private var confirmRemove = false
     @State private var error: String?
+    @State private var devices: [CameraDevice] = []
 
     private var canSave: Bool {
         !draft.name.trimmingCharacters(in: .whitespaces).isEmpty && !draft.url.trimmingCharacters(in: .whitespaces).isEmpty
@@ -513,8 +514,17 @@ struct CameraEditor: View {
                     #if os(iOS)
                     .keyboardType(.URL)
                     #endif
+                if !devices.isEmpty {
+                    Menu {
+                        ForEach(devices) { d in
+                            Button("\(d.name) (\(d.path))") { useDevice(d) }
+                        }
+                    } label: {
+                        Label("USB Camera on the Server", systemImage: "web.camera")
+                    }
+                }
             } footer: {
-                Text("An RTSP stream (rtsp://), an MJPEG stream or a JPEG snapshot address (http://). The camera's manual or app lists them.")
+                Text("An RTSP stream (rtsp://), an MJPEG stream or a JPEG snapshot address (http://). The camera's manual or app lists them. For a USB camera plugged into the server, its device, such as /dev/video0.")
             }
 
             Section("Sign In") {
@@ -579,6 +589,14 @@ struct CameraEditor: View {
         .confirmationDialog("Remove the camera \(draft.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove Camera", role: .destructive) { remove() }
         }
+        .task { devices = (try? await state.client?.cameraDevices()) ?? [] }
+    }
+
+    private func useDevice(_ d: CameraDevice) {
+        draft.url = d.path
+        draft.username = ""
+        draft.password = ""
+        if draft.name.trimmingCharacters(in: .whitespaces).isEmpty { draft.name = d.name }
     }
 
     private func test() {

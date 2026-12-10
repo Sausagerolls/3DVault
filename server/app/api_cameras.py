@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .auth import current_user, require_admin
+from . import usbcam
 from .cameras import HEIGHTS, MAX_FPS, CameraError, Source, check_url, grab, hub
 from .db import get_db
 from .models import Camera, Machine, User
@@ -119,6 +120,12 @@ def delete_camera(camera_id: int, db: Session = Depends(get_db), admin: User = D
     hub.stop(camera_id)
 
 
+@router.get("/cameras/devices")
+async def camera_devices(admin: User = Depends(require_admin)):
+    """USB cameras plugged into the machine the server runs on."""
+    return await asyncio.to_thread(usbcam.list_devices)
+
+
 @router.post("/cameras/test")
 async def test_camera(body: CameraTestIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     """One picture from settings that may not be saved yet."""
@@ -129,7 +136,11 @@ async def test_camera(body: CameraTestIn, db: Session = Depends(get_db), admin: 
         password = unseal(stored.password) if stored else ""
     src = Source(body.url, body.username, password, body.fps, body.height)
     try:
-        frame = await asyncio.to_thread(grab, src)
+        if usbcam.is_device(body.url) and body.camera_id:
+            # A USB camera opens for one reader at a time, and this one may be on show already.
+            frame = await asyncio.to_thread(hub.frame, body.camera_id, src)
+        else:
+            frame = await asyncio.to_thread(grab, src)
     except CameraError as e:
         raise HTTPException(400, str(e))
     return Response(frame, media_type="image/jpeg", headers={"Cache-Control": "no-store"})

@@ -16,7 +16,13 @@ RUN=""
 if [ -n "$PUID" ] && [ -n "$PGID" ] && [ "$(id -u)" = "0" ]; then
   chown -R "$PUID:$PGID" "$VAULT_DATA"
   chown "$PUID:$PGID" "$VAULT_LIBRARY" "$VAULT_INBOX" 2>/dev/null || true
-  RUN="setpriv --reuid=$PUID --regid=$PGID --clear-groups"
+  # Keep access to USB cameras passed in with --device, which belong to their own group.
+  VIDEO_GIDS="$(stat -c %g /dev/video* 2>/dev/null | sort -un | paste -sd, -)"
+  if [ -n "$VIDEO_GIDS" ]; then
+    RUN="setpriv --reuid=$PUID --regid=$PGID --groups=$VIDEO_GIDS"
+  else
+    RUN="setpriv --reuid=$PUID --regid=$PGID --clear-groups"
+  fi
 fi
 umask "${UMASK:-002}"
 

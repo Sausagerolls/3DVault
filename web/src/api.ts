@@ -199,6 +199,8 @@ export type Spool = {
 };
 export type MachineCamera = { id: number; name: string; fps: number; height: number };
 /** A network camera's settings, as admins edit them. */
+/** A USB camera plugged into the machine the server runs on. */
+export type CameraDevice = { path: string; name: string; driver: string; bus: string; mjpeg: boolean };
 export type CameraConfig = MachineCamera & { machine_id: number; url: string; username: string; has_password: boolean; enabled: boolean };
 export type SlicedPlate = { index: number; time_s: number | null; weight_g: number | null; filaments: { id: number; type: string; color: string; used_g: number }[] };
 export type PrintInfo = {

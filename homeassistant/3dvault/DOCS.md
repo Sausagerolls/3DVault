@@ -64,6 +64,20 @@ The sidebar page goes through Home Assistant. The apps, slicers and printers con
 The add-on uses the host network, so that 3DVault can find Bambu Lab printers and cameras on
 your network. Port 8000 must be free on the Home Assistant machine.
 
+## USB cameras
+
+A USB webcam plugged into the Home Assistant machine (a Raspberry Pi, say) can watch a printer.
+Plug it in and restart the add-on, then edit the printer in Settings > Printers and use
+**Add camera**. The cameras plugged into the machine are listed under the address; pick one,
+press **Test** and save. It then shows on the printer's card next to the printer's own camera.
+
+- Webcams that send MJPEG, which is most of them, work best. Ones that only send raw YUYV are
+  converted on the server, which is hard work for a Raspberry Pi: keep those at a low frame
+  rate and resolution.
+- A camera can only be read by one program at a time, so it can't also be used by another
+  add-on.
+- Raspberry Pi camera modules on the ribbon cable aren't supported; they need libcamera.
+
 ## Home Assistant switches
 
 3DVault can switch printer power, lights and fans that Home Assistant controls. Edit a printer

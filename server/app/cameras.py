@@ -9,6 +9,7 @@ Sources:
 - http(s) address of a JPEG snapshot: fetched again for every frame.
 - http(s) address of an MJPEG stream (multipart/x-mixed-replace): read continuously.
 - rtsp(s) stream, H.264 or H.265: decoded with PyAV (FFmpeg).
+- A USB camera on the server itself, by device path such as /dev/video0 (see usbcam.py).
 """
 
 import io
@@ -23,6 +24,8 @@ from urllib.parse import quote, urlsplit, urlunsplit
 
 import httpx
 from PIL import Image
+
+from . import usbcam
 
 log = logging.getLogger("vault.camera")
 
@@ -57,9 +60,13 @@ class Source:
 
 def check_url(url: str) -> str:
     url = url.strip()
+    if usbcam.is_device(url):
+        if not usbcam.valid_device(url):
+            raise CameraError("Enter a camera device, such as /dev/video0")
+        return url
     parts = urlsplit(url)
     if parts.scheme.lower() not in SCHEMES or not parts.hostname:
-        raise CameraError("Enter the camera's address, starting with http://, https://, rtsp:// or rtsps://")
+        raise CameraError("Enter the camera's address, starting with http://, https://, rtsp:// or rtsps://, or a USB camera on the server such as /dev/video0")
     return url
 
 
@@ -290,11 +297,13 @@ class Feed(threading.Thread):
         while True:
             if self._alive():
                 try:
-                    if urlsplit(self.src.url).scheme.lower() in ("rtsp", "rtsps"):
+                    if usbcam.is_device(self.src.url):
+                        self._read_usb()
+                    elif urlsplit(self.src.url).scheme.lower() in ("rtsp", "rtsps"):
                         self._read_rtsp()
                     else:
                         self._read_http()
-                except CameraError as e:
+                except (CameraError, usbcam.UsbCameraError) as e:
                     self._fail(str(e))
                 except Exception as e:  # noqa: BLE001  any network or decoding failure
                     self._fail(f"Couldn't read the camera: {e.__class__.__name__}: {e}")
@@ -349,6 +358,21 @@ class Feed(threading.Thread):
                     self._publish(_scale_jpeg(data, src.height))
                 else:
                     self._publish(_scale_jpeg(_encode(Image.open(io.BytesIO(data))), src.height))
+
+    def _read_usb(self) -> None:
+        src = self.src
+        for fmt, width, height, data in usbcam.frames(src.url, src.height, src.fps, self._alive):
+            if not self._due():
+                continue
+            if fmt == usbcam.YUYV:
+                size = _target(width, height, src.height)
+
+                def encode(img: Image.Image, size=size) -> bytes:
+                    return _encode(img.resize(size, Image.Resampling.BILINEAR) if size else img)
+
+                self._publish(usbcam.yuyv_to_jpeg(data, width, height, encode))
+            else:
+                self._publish(_scale_jpeg(usbcam.with_huffman(data), src.height))
 
     def _read_rtsp(self) -> None:
         import av  # only needed for RTSP, and slow to import

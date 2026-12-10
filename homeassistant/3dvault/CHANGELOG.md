@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.5
+
+- Cameras: a USB webcam plugged into the Home Assistant machine (or the NAS running the Docker
+  image) can now watch a printer. When adding a camera to a printer, the web app and the Mac,
+  iPhone and iPad apps list the USB cameras the server can see. The add-on now asks Home
+  Assistant for access to video devices; restart it after plugging a camera in.
+
 ## 1.9.4
 
 - Printers: a Bambu printer switched back on shows as online within seconds of it starting up.

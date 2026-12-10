@@ -1,5 +1,5 @@
 name: 3DVault
-version: "1.9.4"
+version: "1.9.5"
 slug: 3dvault
 description: Self-hosted 3D model library with print management
 url: https://github.com/Sausagerolls/3DVault
@@ -17,6 +17,8 @@ boot: auto
 host_network: true
 ingress: true
 ingress_port: 8000
+# USB cameras plugged into the Home Assistant machine, to watch printers with.
+video: true
 # Lets 3DVault switch printer power, lights and fans through Home Assistant.
 homeassistant_api: true
 # Announces the add-on to the 3DVault integration (custom_components/vault3d).

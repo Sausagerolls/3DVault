@@ -162,6 +162,16 @@ public struct CameraConfig: Codable, Hashable, Identifiable, Sendable {
     public let enabled: Bool
 }
 
+/// A USB camera plugged into the machine the server runs on.
+public struct CameraDevice: Codable, Hashable, Identifiable, Sendable {
+    public let path: String
+    public let name: String
+    public let driver: String
+    public let bus: String
+    public let mjpeg: Bool
+    public var id: String { path }
+}
+
 /// The editable settings of a network camera, new or existing.
 public struct CameraDraft: Hashable, Identifiable, Sendable {
     public var id: Int?
@@ -638,6 +648,9 @@ extension APIClient {
     }
 
     public func deleteCamera(_ id: Int) async throws { _ = try await send("cameras/\(id)", method: "DELETE") }
+
+    /// USB cameras on the server's machine. Older servers don't have the list.
+    public func cameraDevices() async throws -> [CameraDevice] { try await get("cameras/devices") }
 
     /// One picture from settings that may not be saved yet, as JPEG data.
     public func testCamera(_ draft: CameraDraft) async throws -> Data {

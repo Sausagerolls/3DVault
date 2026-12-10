@@ -40,6 +40,13 @@ docker save 3dvault:latest | gzip > 3dvault.tar.gz
 
 Build with `--build-arg WITH_STEP=false` to leave out STEP support. That saves about 70 MB.
 
+### USB cameras
+
+A USB webcam plugged into the NAS can watch a printer. Pass it to the container (`devices:` in
+`docker-compose.yml`, or `--device /dev/video0`), then add it to a printer in Settings > Printers
+under Network cameras: the server's USB cameras are listed there. Webcams that send MJPEG work
+best; ones that only send raw YUYV are converted on the server, which costs more CPU.
+
 ### Remote access (Tailscale)
 
 3DVault announces itself on the local network (mDNS, as `_3dvault._tcp`), so Home Assistant's 3DVault integration finds it. This needs host networking (`--net=host`); set `VAULT_MDNS=false` to turn it off.
