@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.4
+
+- Printers: a Bambu printer switched back on shows as online within seconds of it starting up.
+  The server had been waiting up to a minute between attempts to reconnect. A printer switched
+  off at the wall is also noticed sooner, in about 15 seconds rather than 45.
+
 ## 1.9.3
 
 - Printers: when the next print in the queue needs more filament than is left on the loaded

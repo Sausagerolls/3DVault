@@ -207,7 +207,8 @@ class BambuDriver(Driver):
         c.tls_set_context(_insecure_context())
         c.tls_insecure_set(True)
         c.username_pw_set("bblp", self.config.secret)
-        c.reconnect_delay_set(2, 60)
+        # Retry often: a printer switched back on should show up within seconds, not a minute.
+        c.reconnect_delay_set(1, 5)
         return c
 
     def start(self) -> None:
@@ -219,7 +220,7 @@ class BambuDriver(Driver):
         c.on_disconnect = self._on_disconnect
         c.on_message = self._on_message
         self._client = c
-        c.connect_async(self.config.host, MQTT_PORT, keepalive=30)
+        c.connect_async(self.config.host, MQTT_PORT, keepalive=10)
         c.loop_start()
 
     def stop(self) -> None:
