@@ -18,6 +18,7 @@ class SpoolIn(BaseModel):
     brand: str = ""
     material: str = "PLA"
     name: str = ""
+    nickname: str = ""
     colour: str = ""
     diameter: float = 1.75
     weight_g: float = 1000
@@ -43,6 +44,7 @@ def _apply(s: Spool, body: SpoolIn, new: bool) -> None:
     if colour and not re.fullmatch(r"#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", colour):
         raise HTTPException(400, "Colour must be a hex colour such as #1E90FF")
     s.brand, s.material, s.name = body.brand.strip()[:128], body.material.strip()[:64], body.name.strip()[:128]
+    s.nickname = body.nickname.strip()[:64]
     s.colour = ("#" + colour.lstrip("#").upper()) if colour else ""
     s.diameter, s.weight_g = body.diameter, body.weight_g
     s.empty_weight_g, s.price, s.notes = body.empty_weight_g, round(body.price, 2), body.notes
@@ -88,8 +90,7 @@ def update_spool(spool_id: int, body: SpoolIn, db: Session = Depends(get_db), us
     if body.finished is not None:
         s.finished_at = utcnow() if body.finished else None
         if body.finished:
-            for m in db.query(Machine).filter(Machine.spool_id == s.id):
-                spools.change_spool(db, m, None)
+            spools.unload_everywhere(db, s)
     db.commit()
     return spools.spool_out(db, s)
 
@@ -98,38 +99,48 @@ def update_spool(spool_id: int, body: SpoolIn, db: Session = Depends(get_db), us
 def delete_spool(spool_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     """Remove a spool from the library. Prints keep the filament and cost they recorded."""
     s = _spool(db, spool_id)
-    for m in db.query(Machine).filter(Machine.spool_id == s.id):
-        spools.change_spool(db, m, None)
+    spools.unload_everywhere(db, s)
     db.delete(s)
     db.commit()
 
 
 class LoadIn(BaseModel):
     spool_id: int
+    # An AMS slot (unit * 4 + slot), or None for the printer's own holder (the external spool).
+    slot: int | None = None
+
+
+def _check_slot(slot: int | None) -> None:
+    if slot is not None and not 0 <= slot < 64:
+        raise HTTPException(400, "No such AMS slot")
 
 
 @router.put("/machines/{machine_id}/spool")
 def load_spool(machine_id: int, body: LoadIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    """Load a spool from the library on a printer. A spool can only be on one printer."""
+    """Load a spool from the library on a printer, in its own holder or an AMS slot. A spool
+    can only be in one place, so it comes out of any other."""
     from .api_print import _machine, _machine_out
 
+    _check_slot(body.slot)
     m = _machine(db, machine_id)
     s = _spool(db, body.spool_id)
-    for other in db.query(Machine).filter(Machine.spool_id == s.id, Machine.id != m.id):
-        spools.change_spool(db, other, None)
-    spools.change_spool(db, m, s.id)
+    pos = spools.position(db, s)
+    if pos is not None and (pos[0].id, pos[1]) != (m.id, body.slot):
+        spools.change_spool(db, pos[0], None, pos[1])
+    spools.change_spool(db, m, s.id, body.slot)
     s.finished_at = None
     db.commit()
     return _machine_out(db, m)
 
 
 @router.delete("/machines/{machine_id}/spool")
-def unload_spool(machine_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    """Take the spool off a printer. It stays in the library."""
+def unload_spool(machine_id: int, slot: int | None = None, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Take the spool out of a printer's holder, or out of an AMS slot. It stays in the library."""
     from .api_print import _machine, _machine_out
 
+    _check_slot(slot)
     m = _machine(db, machine_id)
-    spools.change_spool(db, m, None)
+    spools.change_spool(db, m, None, slot)
     db.commit()
     return _machine_out(db, m)
 

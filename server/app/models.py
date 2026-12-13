@@ -234,6 +234,8 @@ class Spool(Base):
     material: Mapped[str] = mapped_column(String(64), default="PLA")
     # The maker's name for the filament or colour, such as "Basic" or "Galaxy Black".
     name: Mapped[str] = mapped_column(String(128), default="")
+    # The owner's own name for the spool, to tell apart spools that are otherwise alike.
+    nickname: Mapped[str] = mapped_column(String(64), default="")
     colour: Mapped[str] = mapped_column(String(9), default="")
     diameter: Mapped[float] = mapped_column(Float, default=1.75)
     # Filament on a full spool, and what's left, not counting the spool itself.
@@ -246,6 +248,20 @@ class Spool(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     # Set once the spool is used up or put away for good. Kept for its print history.
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class SlotSpool(Base):
+    """A spool loaded in one slot of a printer's AMS. The printer's own holder (the external
+    spool) is Machine.spool_id."""
+
+    __tablename__ = "slot_spools"
+    __table_args__ = (UniqueConstraint("machine_id", "slot"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    machine_id: Mapped[int] = mapped_column(ForeignKey("machines.id", ondelete="CASCADE"), index=True)
+    # The AMS tray index as the printer numbers it: unit * 4 + slot.
+    slot: Mapped[int] = mapped_column(Integer)
+    spool_id: Mapped[int] = mapped_column(ForeignKey("spools.id", ondelete="CASCADE"), index=True)
+    loaded_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class SpoolUse(Base):

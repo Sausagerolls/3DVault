@@ -156,7 +156,9 @@ export type Machine = {
   /** Waiting prints that may not fit on the spool or were sliced for another material. */
   queue_warnings?: number;
   /** The next print, when the loaded spool hasn't enough filament for it. Only set between prints. */
-  next_short?: { job_id: number; name: string; needs_g: number; left_g: number } | null;
+  next_short?: { job_id: number; name: string; needs_g: number; left_g: number; slot?: number | null; spool?: string; spool_id?: number } | null;
+  /** AMS slots with the spool loaded in each. */
+  ams_slots?: AmsBay[];
   /** Home Assistant switches attached to the printer. Older servers leave it out. */
   switches?: HomeSwitch[];
   power_off_after?: boolean;
@@ -194,13 +196,21 @@ export type Spool = {
   finished_at: string | null;
   machine_id: number | null;
   machine_name: string | null;
+  /** The AMS slot it's loaded in, or null for the printer's own holder. */
+  slot?: number | null;
+  nickname?: string;
   prints: number;
   spent: number;
 };
+/** One AMS slot: what the printer reports in it and the spool from the library loaded there. */
+export type AmsBay = {
+  slot: number; unit: number; index: number; type: string; color: string; remaining: number | null;
+  active: boolean; spool: Spool | null; warning: string;
+};
 export type MachineCamera = { id: number; name: string; fps: number; height: number };
-/** A network camera's settings, as admins edit them. */
 /** A USB camera plugged into the machine the server runs on. */
 export type CameraDevice = { path: string; name: string; driver: string; bus: string; mjpeg: boolean };
+/** A network camera's settings, as admins edit them. */
 export type CameraConfig = MachineCamera & { machine_id: number; url: string; username: string; has_password: boolean; enabled: boolean };
 export type SlicedPlate = { index: number; time_s: number | null; weight_g: number | null; filaments: { id: number; type: string; color: string; used_g: number }[] };
 export type PrintInfo = {

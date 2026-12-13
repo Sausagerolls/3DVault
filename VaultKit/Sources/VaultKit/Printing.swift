@@ -88,8 +88,11 @@ public struct Machine: Codable, Hashable, Identifiable, Sendable {
     /// Older servers leave them out.
     public let queueS: Int?
     public let queueUnknown: Int?
-    /// The spool loaded from the spool library, if any.
+    /// The spool loaded from the spool library on the printer's own holder (the external spool
+    /// on a printer with an AMS), if any.
     public let spool: Spool?
+    /// The printer's AMS slots with the spool loaded in each. Older servers leave it out.
+    public let amsSlots: [AmsBay]?
     /// Currency of spool prices and print costs, such as "GBP".
     public let currency: String?
     /// Filament and cost the waiting prints need from the loaded spool.
@@ -114,6 +117,35 @@ public struct ShortPrint: Codable, Hashable, Sendable {
     public let name: String
     public let needsG: Double
     public let leftG: Double
+    /// The AMS slot of the spool that's short, or nil for the printer's own holder.
+    public let slot: Int?
+    /// The short spool's name and id. Older servers leave them out.
+    public let spool: String?
+    public let spoolId: Int?
+}
+
+/// One AMS slot: what the printer reports in it and the spool from the library loaded there.
+public struct AmsBay: Codable, Hashable, Identifiable, Sendable {
+    /// The tray index as the printer numbers it: unit * 4 + index.
+    public let slot: Int
+    public let unit: Int
+    public let index: Int
+    /// The material the AMS reports, empty for an empty slot.
+    public let type: String
+    public let color: String
+    public let remaining: Int?
+    /// Whether this slot is feeding the printer now.
+    public let active: Bool
+    public let spool: Spool?
+    /// Set when what the AMS reports doesn't match the loaded spool.
+    public let warning: String
+    public var id: Int { slot }
+    public var label: String { amsSlotLabel(slot) }
+}
+
+/// "Slot 2" in the first AMS, "AMS 2 · Slot 1" in others.
+public func amsSlotLabel(_ slot: Int) -> String {
+    slot < 4 ? "Slot \(slot % 4 + 1)" : "AMS \(slot / 4 + 1) · Slot \(slot % 4 + 1)"
 }
 
 /// A Home Assistant switch, light, fan or toggle attached to a printer.
@@ -585,13 +617,17 @@ extension APIClient {
 
     public func deleteSpool(_ id: Int) async throws { _ = try await send("spools/\(id)", method: "DELETE") }
 
-    /// Load a spool from the library on a printer, or take it off with nil.
+    /// Load a spool from the library on a printer, or take it off with nil. With a slot, in
+    /// that AMS slot; without, on the printer's own holder.
     @discardableResult
-    public func loadSpool(machine: Int, spool: Int?) async throws -> Machine {
+    public func loadSpool(machine: Int, spool: Int?, slot: Int? = nil) async throws -> Machine {
         if let spool {
-            return try await decode(send("machines/\(machine)/spool", method: "PUT", json: ["spool_id": .number(Double(spool))]))
+            var body: [String: JSONValue] = ["spool_id": .number(Double(spool))]
+            if let slot { body["slot"] = .number(Double(slot)) }
+            return try await decode(send("machines/\(machine)/spool", method: "PUT", json: body))
         }
-        return try await decode(send("machines/\(machine)/spool", method: "DELETE"))
+        let query = slot.map { [URLQueryItem(name: "slot", value: String($0))] } ?? []
+        return try await decode(send("machines/\(machine)/spool", method: "DELETE", query: query))
     }
 
     /// Turns a Home Assistant switch on or off. A power switch answers 409 while the printer
@@ -700,11 +736,23 @@ public struct Spool: Codable, Hashable, Identifiable, Sendable {
     public let finishedAt: Date?
     public let machineId: Int?
     public let machineName: String?
+    /// The AMS slot it's loaded in, or nil for the printer's own holder. Older servers leave it out.
+    public let slot: Int?
     public let prints: Int
     public let spent: Double
+    /// The owner's own name for it. Older servers leave it out.
+    public let nickname: String?
 
-    /// "Bambu Lab Basic Blue", or the material when it has no name.
-    public var title: String { [brand, name.isEmpty ? material : name].filter { !$0.isEmpty }.joined(separator: " ") }
+    /// The nickname, else "Bambu Lab Basic Blue", or the material when it has no name.
+    public var title: String {
+        if let nickname, !nickname.isEmpty { return nickname }
+        return [brand, name.isEmpty ? material : name].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+    /// Where it's loaded, such as "A1 · Slot 2", or nil when it isn't.
+    public var whereLoaded: String? {
+        guard let machineName else { return nil }
+        return slot.map { "\(machineName) · \(amsSlotLabel($0))" } ?? machineName
+    }
 }
 
 /// A spool being added to the library or edited.
@@ -713,6 +761,7 @@ public struct SpoolDraft: Hashable, Sendable {
     public var brand = ""
     public var material = "PLA"
     public var name = ""
+    public var nickname = ""
     public var colour = ""
     public var diameter = 1.75
     public var weightG = 1000.0
@@ -728,6 +777,7 @@ public struct SpoolDraft: Hashable, Sendable {
     public init(spool s: Spool, copy: Bool = false) {
         id = copy ? nil : s.id
         brand = s.brand; material = s.material; name = s.name; colour = s.colour; diameter = s.diameter
+        nickname = copy ? "" : (s.nickname ?? "")
         weightG = s.weightG; emptyWeightG = s.emptyWeightG; price = s.price
         leftG = copy ? nil : s.leftG
         notes = copy ? "" : s.notes
@@ -735,7 +785,7 @@ public struct SpoolDraft: Hashable, Sendable {
 
     var json: [String: JSONValue] {
         var out: [String: JSONValue] = [
-            "brand": .string(brand), "material": .string(material), "name": .string(name), "colour": .string(colour),
+            "brand": .string(brand), "material": .string(material), "name": .string(name), "nickname": .string(nickname), "colour": .string(colour),
             "diameter": .number(diameter), "weight_g": .number(weightG), "empty_weight_g": .number(emptyWeightG),
             "price": .number(price), "notes": .string(notes),
         ]

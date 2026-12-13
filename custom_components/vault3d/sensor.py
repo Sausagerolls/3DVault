@@ -53,7 +53,7 @@ def _temp(key: str) -> Callable[[dict], float | None]:
 def _spool_title(s: dict | None) -> str | None:
     if not s:
         return None
-    return " ".join(x for x in (s.get("brand"), s.get("name") or s.get("material")) if x) or f"Spool {s.get('id')}"
+    return s.get("nickname") or " ".join(x for x in (s.get("brand"), s.get("name") or s.get("material")) if x) or f"Spool {s.get('id')}"
 
 
 def _left_pct(m: dict) -> float | None:

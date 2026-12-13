@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Machine, type Spool } from "../api";
+import { api, type AmsBay, type Machine, type Spool } from "../api";
 import { useUser } from "../App";
 import { Modal, useToast } from "./ui";
 
@@ -17,7 +17,18 @@ export function money(value: number | null | undefined, currency = "GBP") {
 }
 
 export function spoolTitle(s: Spool) {
-  return [s.brand, s.name || s.material].filter(Boolean).join(" ");
+  return s.nickname || [s.brand, s.name || s.material].filter(Boolean).join(" ");
+}
+
+/** "Slot 2" in the first AMS, "AMS 2 · Slot 1" in others. */
+export function slotLabel(slot: number) {
+  return slot < 4 ? `Slot ${(slot % 4) + 1}` : `AMS ${Math.floor(slot / 4) + 1} · Slot ${(slot % 4) + 1}`;
+}
+
+/** Where a spool is loaded, such as "A1 · Slot 2". */
+export function whereLoaded(s: Spool) {
+  if (!s.machine_name) return "";
+  return s.slot != null ? `${s.machine_name} · ${slotLabel(s.slot)}` : s.machine_name;
 }
 
 export function Swatch({ colour, size = 14 }: { colour: string; size?: number }) {
@@ -44,14 +55,32 @@ function LeftBar({ s }: { s: Spool }) {
 const useSpools = (finished = false) =>
   useQuery({ queryKey: ["spools", finished], queryFn: () => api<Spool[]>(`/spools${finished ? "?finished=true" : ""}`) });
 
-/** The spool loaded on a printer, on its card, with a way to change it. */
+/** The spools loaded on a printer, on its card: one per AMS slot, and the printer's own holder. */
 export function LoadedSpool({ m }: { m: Machine }) {
+  const bays = m.ams_slots ?? [];
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      {!!bays.length && <span className="dim" style={{ fontSize: 12, fontWeight: 600 }}>AMS</span>}
+      {bays.map((b) => <SpoolSlot key={b.slot} m={m} bay={b} />)}
+      <SpoolSlot m={m} bay={null} />
+      {!!m.queue_warnings && (
+        <span style={{ color: "#d9822b", fontSize: 12 }}>
+          {m.queue_warnings} waiting {m.queue_warnings === 1 ? "print needs" : "prints need"} a look
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** One place for a spool on a printer, an AMS slot or the printer's own holder (bay null). */
+function SpoolSlot({ m, bay }: { m: Machine; bay: AmsBay | null }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [choosing, setChoosing] = useState(false);
   const [adding, setAdding] = useState(false);
   const spools = useSpools();
-  const s = m.spool;
+  const s = bay ? bay.spool : m.spool ?? null;
+  const hasAms = !!m.ams_slots?.length;
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["machines"] });
     qc.invalidateQueries({ queryKey: ["spools"] });
@@ -59,37 +88,44 @@ export function LoadedSpool({ m }: { m: Machine }) {
   };
   const load = async (id: number | null) => {
     try {
-      await api(`/machines/${m.id}/spool`, id == null ? { method: "DELETE" } : { method: "PUT", json: { spool_id: id } });
+      const q = bay ? `?slot=${bay.slot}` : "";
+      await api(`/machines/${m.id}/spool${id == null ? q : ""}`, id == null ? { method: "DELETE" } : { method: "PUT", json: { spool_id: id, slot: bay?.slot ?? null } });
       refresh();
       setChoosing(false);
     } catch (e) {
       toast((e as Error).message, true);
     }
   };
+  const label = bay ? slotLabel(bay.slot) : hasAms ? "External" : "";
   return (
     <>
       <div className="row" style={{ gap: 8 }}>
-        {s ? (
-          <span className="grow col" style={{ gap: 4 }}>
-            <span className="row" style={{ gap: 6 }}>
-              <Swatch colour={s.colour} />
-              <span className="ellipsis">{spoolTitle(s)}</span>
-              <span className="dim" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
-                {s.material} · {Math.round(s.left_g)} g left{s.cost_per_kg ? ` · ${money(s.cost_per_kg, s.currency)}/kg` : ""}
-              </span>
-            </span>
-            <LeftBar s={s} />
-            {!!m.queue_warnings && (
-              <span style={{ color: "#d9822b", fontSize: 12 }}>
-                {m.queue_warnings} waiting {m.queue_warnings === 1 ? "print needs" : "prints need"} a look
-              </span>
+        <span className="grow col" style={{ gap: 4, minWidth: 0 }}>
+          <span className="row" style={{ gap: 6 }}>
+            <span style={{ opacity: s || bay?.type ? 1 : 0.3, display: "flex" }}><Swatch colour={s?.colour || bay?.color || ""} size={bay ? 12 : 14} /></span>
+            {label && <span className="dim" style={{ whiteSpace: "nowrap" }}>{label}</span>}
+            {bay?.active && <span title="Feeding now" style={{ color: "var(--accent)", fontSize: 11 }}>▶</span>}
+            {s ? (
+              <>
+                <span className="ellipsis">{spoolTitle(s)}</span>
+                <span className="dim" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+                  {s.material} · {Math.round(s.left_g)} g left{s.cost_per_kg ? ` · ${money(s.cost_per_kg, s.currency)}/kg` : ""}
+                </span>
+              </>
+            ) : bay?.type ? (
+              <>
+                <span className="ellipsis">{bay.type}</span>
+                <span className="dim" style={{ fontSize: 12, whiteSpace: "nowrap" }}>not from the library{bay.remaining != null ? ` · about ${bay.remaining}% left` : ""}</span>
+              </>
+            ) : (
+              <span className="dim">{bay ? "Empty" : "No spool loaded"}</span>
             )}
           </span>
-        ) : (
-          <span className="grow dim">No spool loaded</span>
-        )}
-        <button className="small" onClick={() => setChoosing(!choosing)} title="Choose the spool loaded on this printer from the spool library">
-          {s ? "Change spool" : "Load spool…"}
+          {s && <LeftBar s={s} />}
+          {bay?.warning && <span style={{ color: "#d9822b", fontSize: 12 }}>{bay.warning}</span>}
+        </span>
+        <button className="small" onClick={() => setChoosing(!choosing)} title="Choose the spool loaded here from the spool library">
+          {s ? "Change" : "Load…"}
         </button>
       </div>
       {choosing && (
@@ -100,7 +136,7 @@ export function LoadedSpool({ m }: { m: Machine }) {
                 <Swatch colour={x.colour} />
                 <span className="grow ellipsis">{spoolTitle(x)} · {x.material} {x.diameter} mm</span>
                 <span className="dim" style={{ fontSize: 12 }}>
-                  {Math.round(x.left_g)} g{x.machine_name && x.machine_id !== m.id ? ` · on ${x.machine_name}` : ""}
+                  {Math.round(x.left_g)} g{x.machine_name ? ` · in ${whereLoaded(x)}` : ""}
                 </span>
               </button>
             ))
@@ -128,7 +164,7 @@ export function LoadedSpool({ m }: { m: Machine }) {
 }
 
 type Draft = {
-  brand: string; material: string; name: string; colour: string; diameter: number;
+  brand: string; material: string; name: string; nickname: string; colour: string; diameter: number;
   weight_g: string; left_g: string; empty_weight_g: string; price: string; notes: string;
 };
 
@@ -136,6 +172,7 @@ const draftOf = (s?: Spool, copy = false): Draft => ({
   brand: s?.brand ?? "",
   material: s?.material ?? "PLA",
   name: s?.name ?? "",
+  nickname: copy ? "" : s?.nickname ?? "",
   colour: s?.colour ?? "",
   diameter: s?.diameter ?? 1.75,
   weight_g: String(s?.weight_g ?? 1000),
@@ -156,7 +193,7 @@ export function SpoolEditor({ spool, copy, onClose, onSaved }: { spool?: Spool; 
   const set = (k: keyof Draft, v: string | number) => setD((x) => ({ ...x, [k]: v }));
   const save = async () => {
     const body = {
-      brand: d.brand, material: d.material, name: d.name, colour: d.colour, diameter: d.diameter,
+      brand: d.brand, material: d.material, name: d.name, nickname: d.nickname, colour: d.colour, diameter: d.diameter,
       weight_g: Number(d.weight_g), empty_weight_g: Number(d.empty_weight_g || 0), price: Number(d.price || 0), notes: d.notes,
       ...(d.left_g !== "" ? { left_g: Number(d.left_g) } : {}),
     };
@@ -194,6 +231,11 @@ export function SpoolEditor({ spool, copy, onClose, onSaved }: { spool?: Spool; 
             </select>
           </label>
         </div>
+        <label className="col">
+          <span className="dim">Nickname</span>
+          <input value={d.nickname} onChange={(e) => set("nickname", e.target.value)} placeholder="Optional: Red #2, Spool A…" maxLength={64} />
+          <span className="faint" style={{ fontSize: 12 }}>Shown instead of the maker and colour, to tell apart spools that are otherwise alike.</span>
+        </label>
         <div className="row" style={{ gap: 10, alignItems: "flex-end" }}>
           <label className="col grow">
             <span className="dim">Name or colour</span>
@@ -296,7 +338,7 @@ export function SpoolLibrary() {
                 <td className="ellipsis">
                   <div>{spoolTitle(s)}</div>
                   <div className="dim" style={{ fontSize: 12 }}>
-                    {s.material} · {s.diameter} mm{s.machine_name ? ` · loaded on ${s.machine_name}` : ""}{s.finished_at ? " · used up" : ""}
+                    {s.nickname ? `${[s.brand, s.name].filter(Boolean).join(" ")} · ` : ""}{s.material} · {s.diameter} mm{s.machine_name ? ` · in ${whereLoaded(s)}` : ""}{s.finished_at ? " · used up" : ""}
                   </div>
                 </td>
                 <td style={{ width: 150 }}>

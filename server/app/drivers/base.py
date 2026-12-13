@@ -38,6 +38,9 @@ class Status:
     nozzle: Temp = field(default_factory=Temp)
     bed: Temp = field(default_factory=Temp)
     ams: list[AmsSlot] = field(default_factory=list)
+    # Every AMS tray index (unit * 4 + slot), empty ones included, and the one feeding now.
+    ams_trays: list[int] = field(default_factory=list)
+    ams_active: int | None = None
     message: str = ""  # printer error or offline reason
     # Errors and warnings the printer reports, each {code, text, url, severity}. Text is "" when
     # the meaning isn't known.

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.9.6
+
+- Spools in the AMS: each AMS slot can now hold a spool from the spool library, as well as the
+  printer's own holder (the external spool). The printer card lists the slots with the colour
+  and material the AMS reports, the spool loaded in each and what's left on it, and marks the
+  slot feeding the printer. Load or change a slot's spool from the card in the web app and the
+  Mac, iPhone and iPad apps; Android shows them.
+- A print sent with its filaments mapped to AMS slots takes each filament's share, as the
+  slicer worked it out, off the spool in that slot. Swapping a slot's spool partway through a
+  print splits the filament between the two spools.
+- The queue's warnings and the "load a new spool" prompt when clearing the bed check every
+  slot a print uses, and say which slot needs a new spool. The print screen shows the spool
+  and what's left in each slot when matching filaments to slots, and warns when one is short.
+- A card warns when the AMS reports a different material in a slot, or reports it empty.
+- Spools can have a nickname, such as "Red #2", shown in place of the maker and colour to
+  tell apart spools that are otherwise alike.
+
 ## 1.9.5
 
 - Cameras: a USB webcam plugged into the Home Assistant machine (or the NAS running the Docker

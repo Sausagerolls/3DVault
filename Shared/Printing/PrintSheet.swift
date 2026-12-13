@@ -363,11 +363,11 @@ struct PrintSheet: View {
         Section {
             ForEach(p.filaments, id: \.id) { f in
                 Picker(selection: Binding(get: { mapping[f.id] ?? -1 }, set: { mapping[f.id] = $0 })) {
-                    Text("External spool").tag(-1)
+                    Text("External spool" + spoolNote(machine?.spool)).tag(-1)
                     ForEach(slots, id: \.self) { s in
                         HStack {
                             Circle().fill(Color(hex: s.color) ?? .gray).frame(width: 12, height: 12)
-                            Text("AMS \(s.unit + 1) · Slot \(s.slot + 1) · \(s.type)")
+                            Text("AMS \(s.unit + 1) · Slot \(s.slot + 1) · \(s.type)" + spoolNote(slotSpool(s.unit * 4 + s.slot)))
                         }
                         .tag(s.unit * 4 + s.slot)
                     }
@@ -376,6 +376,11 @@ struct PrintSheet: View {
                         Circle().fill(Color(hex: f.color) ?? .gray).frame(width: 14, height: 14)
                         Text("\(f.type) · \(String(format: "%.1f g", f.usedG))")
                     }
+                }
+                let tray = mapping[f.id] ?? -1
+                if let sp = tray >= 0 ? slotSpool(tray) : machine?.spool, f.usedG > 0, sp.leftG < f.usedG + 5 {
+                    Label("Only about \(Int(sp.leftG)) g left on \(sp.title)", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
                 }
             }
         } header: {
@@ -436,6 +441,15 @@ struct PrintSheet: View {
         } catch {
             optionsError = error.localizedDescription
         }
+    }
+
+    /// The library spool loaded in an AMS slot of the chosen printer.
+    private func slotSpool(_ tray: Int) -> Spool? {
+        machine?.amsSlots?.first { $0.slot == tray }?.spool
+    }
+
+    private func spoolNote(_ spool: Spool?) -> String {
+        spool.map { " · \($0.title), \(Int($0.leftG)) g" } ?? ""
     }
 
     /// Pick a filament profile of the slot's material when the current one is a different material.

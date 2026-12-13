@@ -55,7 +55,7 @@ class SimulatedDriver(Driver):
             s = Status(state=self._state, file=self._file, ams=[
                 AmsSlot(0, 0, "PLA", "#F2F2F2", 80), AmsSlot(0, 1, "PLA", "#1E1E1E", 55),
                 AmsSlot(0, 2, "PETG", "#D9302C", 100), AmsSlot(0, 3, "PLA", "#2F6FDE", 20),
-            ], light=self._light)
+            ], ams_trays=[0, 1, 2, 3], light=self._light)
             hot = self._state in ("preparing", "printing", "paused")
             heat = min(1.0, self._elapsed(time.monotonic()) / HEAT_SECONDS) if hot else 0
             s.nozzle = Temp(round(25 + 195 * heat, 1), 220 if hot else 0)

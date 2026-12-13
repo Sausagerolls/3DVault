@@ -276,7 +276,7 @@ private struct PrinterCard: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(clearMessage, systemImage: "exclamationmark.triangle.fill")
                         if let short = machine.nextShort {
-                            Label("Load a new spool too: \(short.name) needs about \(Int(short.needsG.rounded())) g, and only about \(Int(short.leftG.rounded())) g is left.",
+                            Label("Load a new spool\(short.slot.map { " in \(amsSlotLabel($0))" } ?? "") too: \(short.name) needs about \(Int(short.needsG.rounded())) g, and only about \(Int(short.leftG.rounded())) g is left.",
                                   systemImage: "circle.circle")
                         }
                     }
@@ -295,7 +295,7 @@ private struct PrinterCard: View {
                     Button("Cancel", role: .cancel) {}
                 } message: {
                     if let short = machine.nextShort {
-                        Text("\(short.name) needs about \(Int(short.needsG.rounded())) g of filament, but only about \(Int(short.leftG.rounded())) g is left on \(machine.spool?.title ?? "the spool"). Choose the spool you've loaded; the print starts once you do.")
+                        Text("\(short.name) needs about \(Int(short.needsG.rounded())) g of filament, but only about \(Int(short.leftG.rounded())) g is left on \(short.spool ?? machine.spool?.title ?? "the spool")\(short.slot.map { " in \(amsSlotLabel($0))" } ?? ""). Choose the spool you've loaded there; the print starts once you do.")
                     }
                 }
                 .sheet(isPresented: $addingSpool) {
@@ -520,7 +520,8 @@ private struct PrinterCard: View {
         Task {
             let all = (try? await client.spools()) ?? []
             // Spools with enough for the print come first; the rest stay choosable.
-            spoolChoices = all.filter { $0.id != machine.spool?.id }
+            let current = short.spoolId ?? (short.slot == nil ? machine.spool?.id : nil)
+            spoolChoices = all.filter { $0.id != current }
                 .sorted { ($0.leftG >= short.needsG ? 0 : 1, -$0.leftG) < ($1.leftG >= short.needsG ? 0 : 1, -$1.leftG) }
                 .prefix(8).map { $0 }
             askSpool = true
@@ -529,7 +530,7 @@ private struct PrinterCard: View {
 
     private func loadAndClear(_ spool: Int) {
         run { client in
-            _ = try await client.loadSpool(machine: machine.id, spool: spool)
+            _ = try await client.loadSpool(machine: machine.id, spool: spool, slot: machine.nextShort?.slot)
             _ = try await client.bedCleared(machine: machine.id)
         }
     }

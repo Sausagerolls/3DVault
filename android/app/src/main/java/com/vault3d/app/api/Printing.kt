@@ -81,12 +81,31 @@ data class Spool(
     val finishedAt: String? = null,
     val machineId: Int? = null,
     val machineName: String? = null,
+    /** The AMS slot it's loaded in, or null for the printer's own holder. */
+    val slot: Int? = null,
     val prints: Int = 0,
     val spent: Double = 0.0,
+    /** The owner's own name for the spool. */
+    val nickname: String = "",
 ) {
-    /** "Bambu Lab Basic Blue", or the material when it has no name. */
-    val title get() = listOf(brand, name.ifEmpty { material }).filter { it.isNotEmpty() }.joinToString(" ")
+    /** The nickname, else "Bambu Lab Basic Blue", or the material when it has no name. */
+    val title get() = nickname.ifEmpty { listOf(brand, name.ifEmpty { material }).filter { it.isNotEmpty() }.joinToString(" ") }
 }
+
+/** "Slot 2" in the first AMS, "AMS 2 · Slot 1" in others. */
+fun amsSlotLabel(slot: Int) = if (slot < 4) "Slot ${slot % 4 + 1}" else "AMS ${slot / 4 + 1} · Slot ${slot % 4 + 1}"
+
+/** One AMS slot: what the printer reports in it and the spool from the library loaded there. */
+@Serializable
+data class AmsBay(
+    val slot: Int,
+    val type: String = "",
+    val color: String = "",
+    val remaining: Int? = null,
+    val active: Boolean = false,
+    val spool: Spool? = null,
+    val warning: String = "",
+)
 
 @Serializable
 data class PrintJob(
@@ -122,7 +141,15 @@ data class PrintJob(
 
 /** A waiting print that needs more filament than the loaded spool has left. */
 @Serializable
-data class ShortPrint(val jobId: Int, val name: String = "", val needsG: Double = 0.0, val leftG: Double = 0.0)
+data class ShortPrint(
+    val jobId: Int,
+    val name: String = "",
+    val needsG: Double = 0.0,
+    val leftG: Double = 0.0,
+    /** The AMS slot of the spool that's short, or null for the printer's own holder. */
+    val slot: Int? = null,
+    val spool: String? = null,
+)
 
 /** A printer 3DVault can send jobs to. */
 @Serializable
@@ -140,6 +167,8 @@ data class Machine(
     val queueS: Int? = null,
     val queueUnknown: Int? = null,
     val spool: Spool? = null,
+    /** AMS slots with the spool loaded in each. */
+    val amsSlots: List<AmsBay>? = null,
     val currency: String? = null,
     val queueG: Double? = null,
     val queueCost: Double? = null,

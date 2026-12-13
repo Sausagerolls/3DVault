@@ -15,7 +15,7 @@ NONE = "None"
 
 
 def _label(s: dict) -> str:
-    title = " ".join(x for x in (s.get("brand"), s.get("name")) if x) or s.get("material") or "Spool"
+    title = s.get("nickname") or " ".join(x for x in (s.get("brand"), s.get("name")) if x) or s.get("material") or "Spool"
     return f"{title} · {s.get('material')} · {round(s.get('left_g') or 0)} g (#{s['id']})"
 
 

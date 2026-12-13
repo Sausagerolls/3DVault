@@ -74,6 +74,7 @@ def _machine_out(db: Session, m: Machine) -> dict:
     estimates = [spools.job_estimate(j)[0] for j in waiting]
     warnings = spools.queue_warnings(db, m, active, waiting)
     spool = spools.loaded(db, m)
+    queue_g, queue_cost = spools.queue_totals(db, waiting)
     driver = DRIVERS.get(m.kind)
     switches = homeassistant.switches_out(db, m)
     status = (s or Status(state="offline", message="Disabled")).as_dict()
@@ -110,27 +111,23 @@ def _machine_out(db: Session, m: Machine) -> dict:
         # Slicer estimates for the waiting prints added up, and how many had none.
         "queue_s": sum(e for e in estimates if e),
         "queue_unknown": sum(1 for e in estimates if not e),
+        # The spool on the printer's own holder: the external spool on a printer with an AMS.
         "spool": spools.spool_out(db, spool),
+        # AMS slots, with what the printer reports in each and the spool loaded there.
+        "ams_slots": spools.ams_slots(db, m, status),
         # Home Assistant switches attached to the printer, with their state.
         "switches": switches,
         # Power switches go off once the current print ends (see api_home.power_off_after).
         "power_off_after": m.power_off_after,
         "currency": spools.currency(db),
         # Filament and cost the waiting prints need from the loaded spool.
-        "queue_g": round(sum(spools.job_filament(j, spool.diameter if spool else 1.75)[0] or 0 for j in waiting), 1),
-        "queue_cost": _queue_cost(waiting, spool),
+        "queue_g": queue_g,
+        "queue_cost": queue_cost,
         # Waiting prints that may not fit on the spool or were sliced for another material.
         "queue_warnings": len(warnings),
         # The next print, when the loaded spool hasn't enough filament for it.
         "next_short": spools.next_short(db, m, active, waiting),
     }
-
-
-def _queue_cost(waiting: list[PrintJob], spool) -> float | None:
-    cpg = spools.cost_per_g(spool)
-    if not cpg:
-        return None
-    return round(sum((spools.job_filament(j, spool.diameter)[0] or 0) * cpg for j in waiting), 2)
 
 
 def _check(db: Session, body: MachineIn, machine_id: int | None = None) -> None:
@@ -323,7 +320,6 @@ def _job_out(j: PrintJob, warning: str = "") -> dict:
     error, error_url = printer_errors.explain_job_error(j.error)
     db = object_session(j)
     estimate, source = spools.job_estimate(j) if j.state not in ("finished", "failed", "cancelled") else (None, "")
-    spool = spools.loaded(db, j.machine) if j.machine and j.state not in ("finished", "failed", "cancelled") else None
     return {
         "id": j.id,
         "machine_id": j.machine_id,
@@ -344,7 +340,7 @@ def _job_out(j: PrintJob, warning: str = "") -> dict:
         "estimate_s": estimate,
         # slicer, file name or guess (from the printer's past prints and the filament needed)
         "estimate_source": source,
-        **spools.job_costs(db, j, spool),
+        **spools.job_costs(db, j),
         "currency": spools.currency(db),
         "warning": warning,
         "error": error,
@@ -463,7 +459,7 @@ def _spool_warnings(db: Session, waiting: list[PrintJob]) -> dict[int, str]:
     out: dict[int, str] = {}
     for machine_id in {j.machine_id for j in waiting}:
         m = db.get(Machine, machine_id)
-        if m is None or not m.spool_id:
+        if m is None:
             continue
         queue = db.query(PrintJob).filter(PrintJob.machine_id == machine_id, PrintJob.state == "queued").order_by(*QUEUE_ORDER).all()
         active = db.query(PrintJob).filter(PrintJob.machine_id == machine_id, PrintJob.state.in_(ACTIVE)).order_by(PrintJob.id).first()

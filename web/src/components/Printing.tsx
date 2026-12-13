@@ -12,13 +12,14 @@ import {
   type SliceTask,
   type SlicerOptions,
   type ToolpathLayer,
+  type Spool,
   type ToolpathSummary,
   type VaultFile,
   BASE,
 } from "../api";
 import { useUser } from "../App";
 import { Icon, Modal, useToast } from "./ui";
-import { LoadedSpool, money } from "./Spools";
+import { LoadedSpool, money, slotLabel, spoolTitle } from "./Spools";
 import { SwitchToggles } from "./HomeSwitches";
 
 export const duration = (s: number | null | undefined) => {
@@ -220,7 +221,7 @@ function PrinterCard({ m }: { m: Machine }) {
             {m.next_short && (
               <>
                 <br />
-                Load a new spool too: {m.next_short.name} needs about {Math.round(m.next_short.needs_g)} g, and only about {Math.round(m.next_short.left_g)} g is
+                Load a new spool{m.next_short.slot != null ? ` in ${slotLabel(m.next_short.slot)}` : ""} too: {m.next_short.name} needs about {Math.round(m.next_short.needs_g)} g, and only about {Math.round(m.next_short.left_g)} g is
                 left. Choose the new spool above, then confirm the bed is clear.
               </>
             )}
@@ -232,7 +233,7 @@ function PrinterCard({ m }: { m: Machine }) {
               act(
                 "bed-cleared",
                 m.next_short
-                  ? `${m.next_short.name} needs about ${Math.round(m.next_short.needs_g)} g of filament, but only about ${Math.round(m.next_short.left_g)} g is left on the loaded spool. Start it anyway?`
+                  ? `${m.next_short.name} needs about ${Math.round(m.next_short.needs_g)} g of filament, but only about ${Math.round(m.next_short.left_g)} g is left on ${m.next_short.spool ?? "the loaded spool"}${m.next_short.slot != null ? ` in ${slotLabel(m.next_short.slot)}` : ""}. Start it anyway?`
                   : undefined,
               )
             }
@@ -655,6 +656,8 @@ export function PrintDialog({ m, initialFile, onClose }: { m: ModelDetail; initi
   const printFile = slicedId ?? (i?.format ? i.file_id : null);
   const compatible = !!i && i.machines.some((x) => x.id === machineId && x.compatible);
   const ams = machine?.status.ams ?? [];
+  const slotSpool = (tray: number) => machine?.ams_slots?.find((b) => b.slot === tray)?.spool ?? null;
+  const spoolNote = (sp: Spool | null | undefined) => (sp ? ` · ${spoolTitle(sp)}, ${Math.round(sp.left_g)} g` : "");
 
   // Default AMS mapping: same material, closest colour.
   useEffect(() => {
@@ -852,9 +855,18 @@ export function PrintDialog({ m, initialFile, onClose }: { m: ModelDetail; initi
                       <span style={{ width: 12, height: 12, flex: "none", borderRadius: 6, background: f.color, border: "1px solid var(--border)" }} />
                       <span className="grow" style={{ whiteSpace: "nowrap" }}>{f.type} · {f.used_g.toFixed(1)} g</span>
                       <select style={{ width: "auto", flex: "0 1 260px" }} value={mapping[f.id] ?? -1} onChange={(e) => setMapping({ ...mapping, [f.id]: Number(e.target.value) })}>
-                        <option value={-1}>External spool</option>
-                        {ams.map((a) => <option key={a.unit * 4 + a.slot} value={a.unit * 4 + a.slot}>AMS {a.unit + 1} · Slot {a.slot + 1} · {a.type}</option>)}
+                        <option value={-1}>External spool{spoolNote(machine?.spool)}</option>
+                        {ams.map((a) => <option key={a.unit * 4 + a.slot} value={a.unit * 4 + a.slot}>AMS {a.unit + 1} · Slot {a.slot + 1} · {a.type}{spoolNote(slotSpool(a.unit * 4 + a.slot))}</option>)}
                       </select>
+                      {(() => {
+                        const t = mapping[f.id] ?? -1;
+                        const sp = t >= 0 ? slotSpool(t) : machine?.spool;
+                        return sp && f.used_g > 0 && sp.left_g < f.used_g + 5 ? (
+                          <span style={{ color: "#d9822b", fontSize: 12, whiteSpace: "nowrap" }} title={`Only about ${Math.round(sp.left_g)} g left on ${spoolTitle(sp)}`}>
+                            ⚠ {Math.round(sp.left_g)} g left
+                          </span>
+                        ) : null;
+                      })()}
                     </div>
                   ))}
                 </div>

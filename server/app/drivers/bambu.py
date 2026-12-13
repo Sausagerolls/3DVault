@@ -86,8 +86,13 @@ def parse_status(p: dict) -> Status:
     s.file = p.get("subtask_name") or p.get("gcode_file") or ""
     s.nozzle = Temp(p.get("nozzle_temper"), p.get("nozzle_target_temper"))
     s.bed = Temp(p.get("bed_temper"), p.get("bed_target_temper"))
-    for unit in (p.get("ams") or {}).get("ams") or []:
+    ams = p.get("ams") or {}
+    for unit in ams.get("ams") or []:
         for tray in unit.get("tray") or []:
+            try:
+                s.ams_trays.append(int(unit.get("id", 0)) * 4 + int(tray.get("id", 0)))
+            except (TypeError, ValueError):
+                continue
             if not tray.get("tray_type"):
                 continue  # empty slot
             remain = tray.get("remain")
@@ -98,6 +103,12 @@ def parse_status(p: dict) -> Status:
                 color="#" + str(tray.get("tray_color", ""))[:6] if tray.get("tray_color") else "",
                 remaining=remain if isinstance(remain, int) and remain >= 0 else None,
             ))
+    try:
+        now = int(ams.get("tray_now", 255))
+        # 255 is none, 254 the external spool.
+        s.ams_active = now if now < 254 else None
+    except (TypeError, ValueError):
+        pass
     err = int(p.get("print_error") or 0)
     if err in CANCELLED_CODES and s.state == "failed":
         # Stopping a print on the printer or in Bambu's apps ends it as "failed" with one of these.

@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -61,6 +63,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -81,6 +84,7 @@ import com.vault3d.app.api.HomeSwitch
 import com.vault3d.app.prints.PrintNotifier
 import com.vault3d.app.api.Machine
 import com.vault3d.app.api.PrintJob
+import com.vault3d.app.api.amsSlotLabel
 import com.vault3d.app.api.bedCleared
 import com.vault3d.app.api.cameraFrameUrl
 import com.vault3d.app.api.cameraUrl
@@ -274,7 +278,7 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Clear the bed before the next print starts." + (short?.let {
-                            "\nLoad a new spool too: ${it.name} needs about ${it.needsG.roundToInt()} g, and only about ${it.leftG.roundToInt()} g is left."
+                            "\nLoad a new spool${it.slot?.let { n -> " in ${amsSlotLabel(n)}" } ?: ""} too: ${it.name} needs about ${it.needsG.roundToInt()} g, and only about ${it.leftG.roundToInt()} g is left."
                         } ?: ""),
                         color = Color(0xFFD9822B), modifier = Modifier.weight(1f),
                     )
@@ -284,7 +288,7 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
                         } else {
                             onAsk(Ask(
                                 "Load a new spool?",
-                                "${short.name} needs about ${short.needsG.roundToInt()} g of filament, but only about ${short.leftG.roundToInt()} g is left on the loaded spool. " +
+                                "${short.name} needs about ${short.needsG.roundToInt()} g of filament, but only about ${short.leftG.roundToInt()} g is left on ${short.spool ?: "the loaded spool"}${short.slot?.let { n -> " in ${amsSlotLabel(n)}" } ?: ""}. " +
                                     "Load a new spool and choose it in the spool library on the web or the iPhone or Mac app, or start the print with this spool anyway.",
                                 "Start Anyway", false,
                             ) { vault.call { it.bedCleared(m.id) } })
@@ -345,8 +349,24 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
                 }
             }
 
+            val bays = m.amsSlots.orEmpty()
+            bays.forEach { b ->
+                val sp = b.spool
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SlotDot(sp?.colour?.ifEmpty { null } ?: b.color, faded = sp == null && b.type.isEmpty())
+                    Text(
+                        amsSlotLabel(b.slot) + (if (b.active) " ▸" else "") + " · " + when {
+                            sp != null -> "${sp.title} · ${sp.leftG.roundToInt()} g left"
+                            b.type.isNotEmpty() -> b.type + (b.remaining?.let { " · about $it%" } ?: "")
+                            else -> "Empty"
+                        },
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (b.warning.isNotEmpty()) Text(b.warning, style = MaterialTheme.typography.bodySmall, color = Color(0xFFD9822B))
+            }
             m.spool?.let { sp ->
-                Text("Spool: ${sp.title} · ${sp.leftG.roundToInt()} g left", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text((if (bays.isNotEmpty()) "External: " else "Spool: ") + "${sp.title} · ${sp.leftG.roundToInt()} g left", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             if (m.queued > 0) {
@@ -488,4 +508,15 @@ private fun CameraImage(vault: Vault, feed: Feed, fullScreen: Boolean, modifier:
             if (failed) Text("Camera not available", color = Color(0xFFAAAAAA)) else CircularProgressIndicator(Modifier.size(28.dp), color = Color.White)
         }
     }
+}
+
+
+/** A spool or AMS slot colour as a small dot. */
+@Composable
+private fun SlotDot(hex: String, faded: Boolean) {
+    val colour = runCatching { Color(android.graphics.Color.parseColor(hex.take(7))) }.getOrNull() ?: Color.Gray
+    Box(
+        Modifier.size(12.dp).alpha(if (faded) 0.3f else 1f).clip(CircleShape).background(colour)
+            .border(1.dp, Color.Gray.copy(alpha = 0.5f), CircleShape),
+    )
 }

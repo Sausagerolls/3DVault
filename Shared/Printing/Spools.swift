@@ -27,51 +27,95 @@ struct SpoolLeftBar: View {
     }
 }
 
-/// The spool loaded on a printer, on its card, with a menu to change it.
+/// The spools loaded on a printer, on its card: one per AMS slot, and the printer's own holder.
 struct LoadedSpoolRow: View {
+    let machine: Machine
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            let bays = machine.amsSlots ?? []
+            if !bays.isEmpty {
+                Text("AMS").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(bays) { bay in SpoolSlotRow(machine: machine, bay: bay) }
+            }
+            SpoolSlotRow(machine: machine, bay: nil)
+            if let n = machine.queueWarnings, n > 0 {
+                Text("\(n) waiting \(n == 1 ? "print needs" : "prints need") a look")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+        }
+    }
+}
+
+/// One place for a spool on a printer, an AMS slot or the printer's own holder, with a menu
+/// to load a spool from the library there.
+struct SpoolSlotRow: View {
     @Environment(AppState.self) private var state
     let machine: Machine
+    /// nil for the printer's own holder.
+    let bay: AmsBay?
     @State private var library: [Spool] = []
     @State private var adding = false
     @State private var error: String?
 
+    private var spool: Spool? { bay == nil ? machine.spool : bay?.spool }
+    private var hasAms: Bool { !(machine.amsSlots ?? []).isEmpty }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                if let s = machine.spool {
-                    SpoolSwatch(colour: s.colour)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(s.title).font(.callout).lineLimit(1)
-                        Text(detail(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                SpoolSwatch(colour: spool?.colour ?? bay?.color ?? "", size: bay == nil ? 14 : 12)
+                    .opacity(spool == nil && (bay?.type ?? "").isEmpty ? 0.3 : 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        if let bay {
+                            Text(bay.label).foregroundStyle(.secondary)
+                            if bay.active { Image(systemName: "arrowtriangle.right.fill").font(.caption2).foregroundStyle(.tint).accessibilityLabel("Feeding now") }
+                        } else if hasAms {
+                            Text("External").foregroundStyle(.secondary)
+                        }
+                        if let s = spool {
+                            Text(s.title).lineLimit(1)
+                        } else if let bay, !bay.type.isEmpty {
+                            Text(bay.type).lineLimit(1)
+                        } else if bay != nil {
+                            Text("Empty").foregroundStyle(.secondary)
+                        } else {
+                            Text("No spool loaded").foregroundStyle(.secondary)
+                        }
                     }
-                } else {
-                    Label("No spool loaded", systemImage: "circle.circle").font(.callout).foregroundStyle(.secondary)
+                    .font(.callout)
+                    if let s = spool {
+                        Text(detail(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    } else if let bay, !bay.type.isEmpty {
+                        Text("Not from the spool library" + (bay.remaining.map { " · about \($0)% left" } ?? ""))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
                 Spacer()
-                Menu(machine.spool == nil ? "Load Spool" : "Change") {
+                Menu(spool == nil ? "Load" : "Change") {
                     ForEach(library) { s in
                         Button { load(s.id) } label: {
-                            Text("\(s.title) · \(s.material) · \(Int(s.leftG)) g" + (s.machineName != nil && s.machineId != machine.id ? " · on \(s.machineName!)" : ""))
+                            Text("\(s.title) · \(s.material) · \(Int(s.leftG)) g" + (s.whereLoaded.map { " · in \($0)" } ?? ""))
                         }
-                        .disabled(s.id == machine.spool?.id)
+                        .disabled(s.id == spool?.id)
                     }
                     if !library.isEmpty { Divider() }
                     Button { adding = true } label: { Label("New Spool…", systemImage: "plus") }
-                    if machine.spool != nil {
+                    if spool != nil {
                         Button { load(nil) } label: { Label("Unload", systemImage: "eject") }
                     }
                 }
                 .fixedSize()
                 .controlSize(.small)
+                .task { library = (try? await state.client?.spools()) ?? [] }
             }
-            if let s = machine.spool { SpoolLeftBar(spool: s) }
-            if let n = machine.queueWarnings, n > 0 {
-                Text("\(n) waiting \(n == 1 ? "print needs" : "prints need") a look")
-                    .font(.caption).foregroundStyle(.orange)
+            if let s = spool { SpoolLeftBar(spool: s) }
+            if let warning = bay?.warning, !warning.isEmpty {
+                Text(warning).font(.caption).foregroundStyle(.orange)
             }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
         }
-        .task { library = (try? await state.client?.spools()) ?? [] }
         .sheet(isPresented: $adding) {
             NavigationStack {
                 SpoolEditor(draft: SpoolDraft()) { saved in load(saved.id) }
@@ -89,7 +133,7 @@ struct LoadedSpoolRow: View {
         guard let client = state.client else { return }
         Task {
             do {
-                try await client.loadSpool(machine: machine.id, spool: id)
+                try await client.loadSpool(machine: machine.id, spool: id, slot: bay?.slot)
                 error = nil
                 state.changed()
                 library = (try? await client.spools()) ?? library
@@ -174,9 +218,11 @@ struct SpoolLibraryView: View {
             SpoolSwatch(colour: s.colour, size: 22)
             VStack(alignment: .leading, spacing: 3) {
                 Text(s.title).lineLimit(1)
-                Text([s.material, "\(s.diameter.formatted()) mm", s.machineName.map { "on \($0)" }, s.finishedAt != nil ? "used up" : nil]
-                    .compactMap { $0 }.joined(separator: " · "))
+                Text([s.nickname?.isEmpty == false ? [s.brand, s.name].filter { !$0.isEmpty }.joined(separator: " ") : nil,
+                      s.material, "\(s.diameter.formatted()) mm", s.whereLoaded.map { "in \($0)" }, s.finishedAt != nil ? "used up" : nil]
+                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2)
                 SpoolLeftBar(spool: s).frame(maxWidth: 220)
             }
             Spacer()
@@ -283,6 +329,7 @@ struct SpoolEditor: View {
                     if !spoolMaterials.contains(draft.material) { Text(draft.material.isEmpty ? "Other" : draft.material).tag(draft.material) }
                 }
                 TextField("Name or colour", text: $draft.name, prompt: Text("Basic Blue, Galaxy Black…"))
+                TextField("Nickname", text: $draft.nickname, prompt: Text("Optional: Red #2, Spool A…"))
                 Toggle("Colour", isOn: $hasColour)
                 if hasColour {
                     ColorPicker("Spool colour", selection: $colour, supportsOpacity: false)
