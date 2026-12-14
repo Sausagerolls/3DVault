@@ -192,6 +192,10 @@ def refresh_model(db: Session, model: Model) -> None:
         model.size_x = model.size_y = model.size_z = None
 
     ids = {f.id for f in model.files if f.has_thumb}
+    if model.print_upload and ids:
+        # Uploads from a slicer under a name already used join that upload, so the picture
+        # follows the newest one, not the first print sent under that name.
+        model.cover_file_id = max(ids)
     if model.cover_file_id not in ids:
         model.cover_file_id = None
     if model.cover_file_id is None:

@@ -742,6 +742,8 @@ struct PrintQueueView: View {
     // when only the running print's progress has changed.
     @State private var waiting: [PrintJob] = []
     @State private var history: [PrintJob] = []
+    @State private var renaming: PrintJob?
+    @State private var newName = ""
 
     var body: some View {
         List {
@@ -754,12 +756,15 @@ struct PrintQueueView: View {
                         JobRow(job: j, place: index + 1, open: open, opensOnClick: !isMac)
                             .swipeActions {
                                 Button("Remove", role: .destructive) { cancel(j) }
+                                Button("Rename") { startRename(j) }.tint(.accentColor)
                             }
                             .contextMenu {
                                 if isMac, let id = j.modelId {
                                     Button { open(id) } label: { Label("Open Model", systemImage: "cube") }
                                     Divider()
                                 }
+                                Button { startRename(j) } label: { Label("Rename", systemImage: "pencil") }
+                                Divider()
                                 Button { move(j, to: 0) } label: { Label("Print Next", systemImage: "arrow.up.to.line") }
                                     .disabled(index == 0)
                                 Button { move(j, to: index - 1) } label: { Label("Move Up", systemImage: "arrow.up") }
@@ -794,6 +799,10 @@ struct PrintQueueView: View {
                             if canRetry(j) {
                                 Button("Retry") { retry(j) }.tint(.accentColor)
                             }
+                            Button("Rename") { startRename(j) }
+                        }
+                        .contextMenu {
+                            Button { startRename(j) } label: { Label("Rename", systemImage: "pencil") }
                         }
                 }
             }
@@ -801,6 +810,13 @@ struct PrintQueueView: View {
         .navigationTitle(machine.name)
         .overlay {
             if waiting.isEmpty && history.isEmpty { ContentUnavailableView("No Prints Yet", systemImage: "printer") }
+        }
+        .alert("Rename Print", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) { renaming = nil }
+            Button("Rename") { rename() }
+        } message: {
+            Text("The name this print is shown under, to tell it apart from others.")
         }
         .refreshable { await load() }
         .task {
@@ -832,6 +848,26 @@ struct PrintQueueView: View {
         #else
         false
         #endif
+    }
+
+    private func startRename(_ j: PrintJob) {
+        newName = j.modelName
+        renaming = j
+    }
+
+    private func rename() {
+        guard let j = renaming else { return }
+        renaming = nil
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != j.modelName else { return }
+        Task {
+            do {
+                try await state.client?.renameJob(j.id, name: name)
+            } catch {
+                state.report(error)
+            }
+            await load()
+        }
     }
 
     private func canRetry(_ j: PrintJob) -> Bool {

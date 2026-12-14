@@ -104,6 +104,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import kotlin.math.roundToInt
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import com.vault3d.app.api.Spool
+import com.vault3d.app.api.spools
+import com.vault3d.app.api.loadSpool
+import com.vault3d.app.api.renameJob
 
 /** A confirmation waiting for an answer: what to ask, and what to do on yes. */
 private data class Ask(val title: String, val text: String, val confirm: String, val destructive: Boolean, val run: suspend () -> Unit)
@@ -202,6 +211,7 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
     }
     var feedIndex by rememberSaveable(m.id) { mutableStateOf(0) }
     val feed = feeds.getOrNull(feedIndex) ?: feeds.firstOrNull()
+    var picking by remember { mutableStateOf<SlotPick?>(null) }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -352,22 +362,24 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
             val bays = m.amsSlots.orEmpty()
             bays.forEach { b ->
                 val sp = b.spool
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SlotDot(sp?.colour?.ifEmpty { null } ?: b.color, faded = sp == null && b.type.isEmpty())
-                    Text(
-                        amsSlotLabel(b.slot) + (if (b.active) " ▸" else "") + " · " + when {
-                            sp != null -> "${sp.title} · ${sp.leftG.roundToInt()} g left"
-                            b.type.isNotEmpty() -> b.type + (b.remaining?.let { " · about $it%" } ?: "")
-                            else -> "Empty"
-                        },
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                SpoolRow(
+                    dot = { SlotDot(sp?.colour?.ifEmpty { null } ?: b.color, faded = sp == null && b.type.isEmpty()) },
+                    text = amsSlotLabel(b.slot) + (if (b.active) " ▸" else "") + " · " + when {
+                        sp != null -> "${sp.title} · ${sp.leftG.roundToInt()} g left"
+                        b.type.isNotEmpty() -> b.type + (b.remaining?.let { " · about $it%" } ?: "") + " · no spool chosen"
+                        else -> "Empty"
+                    },
+                    onClick = { picking = SlotPick(b.slot) },
+                )
                 if (b.warning.isNotEmpty()) Text(b.warning, style = MaterialTheme.typography.bodySmall, color = Color(0xFFD9822B))
             }
-            m.spool?.let { sp ->
-                Text((if (bays.isNotEmpty()) "External: " else "Spool: ") + "${sp.title} · ${sp.leftG.roundToInt()} g left", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            val holder = m.spool
+            SpoolRow(
+                dot = { SlotDot(holder?.colour ?: "", faded = holder == null) },
+                text = (if (bays.isNotEmpty()) "External: " else "Spool: ") +
+                    (holder?.let { "${it.title} · ${it.leftG.roundToInt()} g left" } ?: "none chosen"),
+                onClick = { picking = SlotPick(null) },
+            )
 
             if (m.queued > 0) {
                 HorizontalDivider()
@@ -383,6 +395,17 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
                 if (showQueue) QueueList(vault, m, onAsk)
             }
         }
+    }
+
+    picking?.let { pick ->
+        val loaded = if (pick.slot == null) m.spool else m.amsSlots?.firstOrNull { it.slot == pick.slot }?.spool
+        SpoolPicker(
+            vault = vault,
+            title = pick.slot?.let { amsSlotLabel(it) } ?: if (m.amsSlots.isNullOrEmpty()) "Spool" else "External Spool",
+            loaded = loaded,
+            onPick = { id -> act { vault.call { it.loadSpool(m.id, id, pick.slot) } } },
+            onDismiss = { picking = null },
+        )
     }
 
     if (fullScreen && feed != null) {
@@ -425,6 +448,31 @@ private fun QueueList(vault: Vault, m: Machine, onAsk: (Ask) -> Unit) {
     LaunchedEffect(m.id, m.queued) {
         jobs = runCatching { vault.call { it.printJobs(machineId = m.id) } }.getOrNull()?.filter { it.state == "queued" }
     }
+    var renaming by remember { mutableStateOf<PrintJob?>(null) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    renaming?.let { j ->
+        var name by remember(j.id) { mutableStateOf(j.modelName.ifBlank { j.fileName }) }
+        BackHandler { renaming = null }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Rename Print") },
+            text = {
+                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    renaming = null
+                    scope.launch {
+                        runCatching { vault.call { it.renameJob(j.id, name.trim()) } }
+                            .onSuccess { done -> jobs = jobs?.map { if (it.id == done.id) done else it } }
+                            .onFailure { toast(context, it.message ?: "Couldn't rename the print.") }
+                    }
+                }) { Text("Rename") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+        )
+    }
     val list = jobs ?: return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         list.forEachIndexed { i, j ->
@@ -438,6 +486,7 @@ private fun QueueList(vault: Vault, m: Machine, onAsk: (Ask) -> Unit) {
                         color = if (j.warning != null) Color(0xFFD9822B) else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                TextButton(onClick = { renaming = j }) { Text("Rename") }
                 TextButton(onClick = {
                     onAsk(Ask("Remove from queue?", "${j.modelName.ifBlank { j.fileName }} won't be printed.", "Remove", true) {
                         vault.call { it.cancelJob(j.id) }
@@ -512,6 +561,76 @@ private fun CameraImage(vault: Vault, feed: Feed, fullScreen: Boolean, modifier:
 
 
 /** A spool or AMS slot colour as a small dot. */
+/** Which spool holder is being chosen for: an AMS slot, or the printer's own holder (null). */
+private data class SlotPick(val slot: Int?)
+
+@Composable
+private fun SpoolRow(dot: @Composable () -> Unit, text: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        dot()
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text("Change", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** Choose the spool from the library loaded in a slot, or take it out. */
+@Composable
+private fun SpoolPicker(vault: Vault, title: String, loaded: Spool?, onPick: (Int?) -> Unit, onDismiss: () -> Unit) {
+    var spools by remember { mutableStateOf<List<Spool>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        runCatching { vault.call { it.spools() } }
+            .onSuccess { spools = it }
+            .onFailure { error = it.message ?: "Couldn't load the spools." }
+    }
+    BackHandler(onBack = onDismiss)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            val list = spools
+            when {
+                error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
+                list == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                list.isEmpty() -> Text("No spools in the library yet. Add them in the web app or the iPhone or Mac app.")
+                else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(list, key = { it.id }) { sp ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                .clickable { onDismiss(); if (sp.id != loaded?.id) onPick(sp.id) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SlotDot(sp.colour, faded = false)
+                            Column(Modifier.weight(1f)) {
+                                Text(sp.title + if (sp.id == loaded?.id) "  ✓" else "", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    listOfNotNull(
+                                        "${sp.leftG.roundToInt()} g left",
+                                        sp.machineName?.let { n -> "in $n" + (sp.slot?.let { " · ${amsSlotLabel(it)}" } ?: "") },
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            if (loaded != null) {
+                TextButton(onClick = { onDismiss(); onPick(null) }) { Text("Unload", color = MaterialTheme.colorScheme.error) }
+            }
+        },
+    )
+}
+
 @Composable
 private fun SlotDot(hex: String, faded: Boolean) {
     val colour = runCatching { Color(android.graphics.Color.parseColor(hex.take(7))) }.getOrNull() ?: Color.Gray

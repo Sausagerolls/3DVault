@@ -579,6 +579,11 @@ extension APIClient {
     public func retryJob(_ id: Int) async throws -> PrintJob { try await decode(send("jobs/\(id)/retry", method: "POST")) }
 
     /// Sets the order of a printer's waiting jobs. `jobIds` must list every waiting job once.
+    /// Change the name a print is shown under.
+    public func renameJob(_ id: Int, name: String) async throws {
+        _ = try await send("jobs/\(id)/name", method: "PUT", json: ["name": .string(name)])
+    }
+
     public func reorderQueue(machine: Int, jobIds: [Int]) async throws {
         _ = try await send("machines/\(machine)/queue", method: "PUT", json: ["job_ids": .array(jobIds.map { .number(Double($0)) })])
     }

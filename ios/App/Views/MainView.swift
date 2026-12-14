@@ -90,7 +90,7 @@ struct MainView: View {
                 }
             }
         }
-        .onChange(of: state.openPrinters) {
+        .onChange(of: state.openPrinters, initial: true) {
             guard state.openPrinters else { return }
             state.openPrinters = false
             section = .printers

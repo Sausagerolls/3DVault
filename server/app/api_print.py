@@ -396,6 +396,8 @@ class JobIn(BaseModel):
     plate: int = 1
     ams_mapping: list[int] = []
     options: dict = {}
+    # The name shown for the print, when not the model's name.
+    name: str = ""
 
 
 @router.post("/jobs")
@@ -415,7 +417,7 @@ def create_job(body: JobIn, db: Session = Depends(get_db), user: User = Depends(
         raise HTTPException(400, "That plate isn't sliced in this file")
     job = PrintJob(
         machine_id=m.id, model_id=f.model_id, file_id=f.id, user_id=user.id,
-        model_name=f.model.name, file_name=f.rel_path, plate=body.plate,
+        model_name=body.name.strip()[:256] or f.model.name, file_name=f.rel_path, plate=body.plate,
         options={**body.options, "ams_mapping": body.ams_mapping},
     )
     db.add(job)
@@ -501,7 +503,28 @@ def retry_job(job_id: int, db: Session = Depends(get_db), user: User = Depends(c
         )
     options = {k: v for k, v in (j.options or {}).items() if k not in ("external", "ams_mapping")}
     ams = (j.options or {}).get("ams_mapping") or []
-    return create_job(JobIn(file_id=j.file_id, machine_id=j.machine_id, plate=j.plate, ams_mapping=ams, options=options), db, user)
+    return create_job(
+        JobIn(file_id=j.file_id, machine_id=j.machine_id, plate=j.plate, ams_mapping=ams, options=options, name=j.model_name),
+        db, user,
+    )
+
+
+class JobNameIn(BaseModel):
+    name: str
+
+
+@router.put("/jobs/{job_id}/name")
+def rename_job(job_id: int, body: JobNameIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Change the name a print is shown under, to tell apart prints sent under the same name."""
+    j = db.get(PrintJob, job_id)
+    if j is None:
+        raise HTTPException(404)
+    name = " ".join(body.name.split())
+    if not name:
+        raise HTTPException(400, "Give the print a name")
+    j.model_name = name[:256]
+    db.commit()
+    return _job_out(j)
 
 
 @router.get("/jobs/{job_id}")

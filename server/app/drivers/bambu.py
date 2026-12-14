@@ -62,11 +62,38 @@ def _insecure_context() -> ssl.SSLContext:
     return ctx
 
 
-def merge(into: dict, update: dict) -> None:
-    """Merge a partial report into the full state. Lists are replaced, dicts merged."""
+# Lists in the report whose items carry an "id" and can arrive one item at a time.
+BY_ID = ("ams", "tray")
+
+
+def _by_id(items: list) -> dict | None:
+    if not all(isinstance(i, dict) and "id" in i for i in items):
+        return None
+    return {str(i["id"]): i for i in items}
+
+
+def merge(into: dict, update: dict, full: bool = False) -> None:
+    """Merge a report into the full state. Dicts are merged and lists replaced, except the AMS
+    units and their trays: printers such as the A1 and P1 send only what changed, down to a
+    single field of one tray, so those are merged by id. A full report ("msg": 0, the answer
+    to pushall) replaces them, so a unit or tray that's gone goes."""
+    full = full or update.get("msg") == 0
     for k, v in update.items():
-        if isinstance(v, dict) and isinstance(into.get(k), dict):
-            merge(into[k], v)
+        old = into.get(k)
+        if isinstance(v, dict) and isinstance(old, dict):
+            merge(old, v, full)
+        elif k in BY_ID and not full and isinstance(v, list) and isinstance(old, list):
+            have, new = _by_id(old), _by_id(v)
+            if have is None or new is None:
+                into[k] = v
+                continue
+            for key, item in new.items():
+                # A tray reported as just its id is empty now.
+                if key in have and len(item) > 1:
+                    merge(have[key], item, full)
+                else:
+                    have[key] = item
+            into[k] = sorted(have.values(), key=lambda i: int(i["id"]) if str(i["id"]).isdigit() else 0)
         else:
             into[k] = v
 

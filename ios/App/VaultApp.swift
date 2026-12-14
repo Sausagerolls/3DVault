@@ -7,6 +7,10 @@ struct VaultApp: App {
     @AppStorage(Appearance.key) private var appearance = Appearance.system
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        PrintTracker.shared.listen()
+    }
+
     var body: some Scene {
         WindowGroup {
             #if DEBUG

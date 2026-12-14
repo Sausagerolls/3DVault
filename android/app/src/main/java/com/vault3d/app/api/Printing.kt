@@ -239,9 +239,19 @@ suspend fun ApiClient.reorderQueue(machine: Int, jobIds: List<Int>) {
 
 suspend fun ApiClient.spools(finished: Boolean = false): List<Spool> = get("spools", if (finished) listOf("finished" to "true") else emptyList())
 
-suspend fun ApiClient.loadSpool(machine: Int, spool: Int?): Machine =
-    if (spool != null) call("machines/$machine/spool", "PUT", buildJsonObject { put("spool_id", spool) })
-    else call("machines/$machine/spool", "DELETE")
+/** Load a spool on the printer's own holder (slot null) or in an AMS slot, or unload it (spool null). */
+suspend fun ApiClient.loadSpool(machine: Int, spool: Int?, slot: Int? = null): Machine =
+    if (spool != null) {
+        call("machines/$machine/spool", "PUT", buildJsonObject {
+            put("spool_id", spool)
+            if (slot != null) put("slot", slot)
+        })
+    } else {
+        VaultJson.decodeFromString<Machine>(send("machines/$machine/spool", "DELETE", query = listOfNotNull(slot?.let { "slot" to it.toString() })))
+    }
+
+/** Change the name a print is shown under. */
+suspend fun ApiClient.renameJob(id: Int, name: String): PrintJob = call("jobs/$id/name", "PUT", buildJsonObject { put("name", name) })
 
 fun ApiClient.cameraUrl(machine: Int) = url("machines/$machine/camera").toString()
 fun ApiClient.cameraFrameUrl(camera: Int) = url("cameras/$camera/frame").toString()

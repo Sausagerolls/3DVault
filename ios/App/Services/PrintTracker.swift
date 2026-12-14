@@ -22,9 +22,21 @@ final class PrintTracker: NSObject, UNUserNotificationCenterDelegate {
     static let followExternalKey = "printTracker.followExternal"
     private var followExternal: Bool { UserDefaults.standard.object(forKey: Self.followExternalKey) as? Bool ?? true }
 
+    /// A notification tapped before the app had signed in, opened once it has.
+    private var openPrintersPending = false
+
+    /// Set as the notification delegate at launch, so a tap that launched the app isn't missed.
+    func listen() {
+        UNUserNotificationCenter.current().delegate = self
+    }
+
     func start(state: AppState) {
         self.state = state
         UNUserNotificationCenter.current().delegate = self
+        if openPrintersPending {
+            openPrintersPending = false
+            state.openPrinters = true
+        }
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
     }
 
@@ -155,7 +167,7 @@ final class PrintTracker: NSObject, UNUserNotificationCenterDelegate {
             ? "\(job.modelName) is done on \(job.machineName). Clear the bed for the next print."
             : "\(job.modelName) stopped on \(job.machineName). \(job.error)"
         n.sound = .default
-        n.userInfo = ["modelId": job.modelId ?? 0]
+        n.userInfo = ["modelId": job.modelId ?? 0, "machineId": job.machineId]
         n.threadIdentifier = "printer-\(job.machineId)"
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "job-\(job.id)-end", content: n, trigger: nil))
         markNotified(job.id)
@@ -171,7 +183,7 @@ final class PrintTracker: NSObject, UNUserNotificationCenterDelegate {
         n.title = "Print should be finished"
         n.body = "\(job.modelName) on \(job.machineName) should be done about now. Open 3DVault to check."
         n.sound = .default
-        n.userInfo = ["modelId": job.modelId ?? 0]
+        n.userInfo = ["modelId": job.modelId ?? 0, "machineId": job.machineId]
         n.threadIdentifier = "printer-\(job.machineId)"
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: date.timeIntervalSinceNow, repeats: false)
         center.add(UNNotificationRequest(identifier: id, content: n, trigger: trigger))
@@ -219,14 +231,27 @@ final class PrintTracker: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: UNUserNotificationCenterDelegate
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+    // The completion handler forms, called back on the main thread. The async forms are
+    // called on a background thread and finish there, which UIKit aborts the app for when
+    // a notification is tapped.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound])
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let modelId = response.notification.request.content.userInfo["modelId"] as? Int
-        await MainActor.run {
-            if let modelId, modelId > 0 { state?.openModel = modelId }
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        // Every notification the app posts is about a print, so a tap opens the printers.
+        nonisolated(unsafe) let done = completionHandler
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if let state = self.state { state.openPrinters = true } else { self.openPrintersPending = true }
+            }
+            done()
         }
     }
 }

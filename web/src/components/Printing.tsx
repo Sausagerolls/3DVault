@@ -524,6 +524,21 @@ export function JobList({ machineId, modelId }: { machineId?: number; modelId?: 
               <td className="ellipsis">
                 {place >= 0 && <span className="dim" style={{ marginRight: 6 }}>{place + 1}.</span>}
                 {machineId != null && j.model_id ? <Link className="link" to={`/models/${j.model_id}`}>{j.model_name}</Link> : machineId != null ? j.model_name : j.machine_name}
+                {machineId != null && (
+                  <button
+                    className="small ghost"
+                    style={{ marginLeft: 4 }}
+                    title="Rename this print, to tell it apart from others with the same name"
+                    aria-label="Rename"
+                    disabled={busy}
+                    onClick={() => {
+                      const name = window.prompt("Name for this print", j.model_name)?.trim();
+                      if (name && name !== j.model_name) run(() => api(`/jobs/${j.id}/name`, { method: "PUT", json: { name } }));
+                    }}
+                  >
+                    ✎
+                  </button>
+                )}
                 {j.state === "queued" && j.warning && (
                   <div style={{ color: "#d9822b", fontSize: 12, whiteSpace: "normal" }}>⚠ {j.warning}</div>
                 )}

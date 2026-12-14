@@ -123,6 +123,10 @@ class PrintManager:
         new = [a for a in s.alerts if a["code"] not in {b["code"] for b in (before.alerts if before else [])}]
         for a in new:
             log.warning("printer %s (%s) reports %s %s: %s", mid, s.state, a["severity"], a["code"], a["text"] or "no description")
+        if before is None or before.state != s.state:
+            log.info("printer %s is %s", mid, s.state)
+        if s.state != "offline" and (before is None or before.state == "offline" or before.ams_trays != s.ams_trays):
+            log.info("printer %s AMS slots: %s", mid, ", ".join(map(str, s.ams_trays)) if s.ams_trays else "none reported")
         if before and before.message != s.message and s.message:
             log.info("printer %s (%s): %s", mid, s.state, s.message)
 

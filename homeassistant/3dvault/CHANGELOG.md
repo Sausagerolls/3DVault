@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.9.7
+
+- Rename prints in a printer's queue or history, to tell apart prints sent under the same
+  name. In the web app, the Mac, iPhone and iPad apps (right-click or swipe a print) and Android.
+- Android: load, change or unload the spool in each AMS slot and on the printer's own holder by
+  tapping it on the printer card.
+- Prints sent from a slicer under a name already used join that earlier upload. The upload now
+  shows the newest print's picture, not the first one's.
+- Bambu A1 and P1 printers report AMS changes one slot or one detail at a time. Those updates
+  are now merged, so a slot no longer loses its material and colour when only one detail changes.
+- The log now notes each change of a printer's state and which AMS slots it reports, to help
+  track down status updates that arrive late or AMS units that don't show.
+- iPhone and iPad: tapping a print notification no longer closes the app, and opens Printers.
+
 ## 1.9.6
 
 - Spools in the AMS: each AMS slot can now hold a spool from the spool library, as well as the
