@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.1
+
+- Fixed: saving a printer that had never had a plate cycler (such as an A1 mini) failed with
+  "The cycler must hold between 1 and 100 plates", in every app. The Mac, iPhone and iPad apps
+  now show why a printer couldn't be saved instead of a line at the bottom of the form.
+- Android: set night mode hours from the printer card ("Night mode" under the controls).
+
 ## 1.11.0
 
 - Night mode: set night hours on a printer (Settings > Printers in the web app, or the printer

@@ -417,10 +417,6 @@ struct MachineEditor: View {
                 Text("IP cameras on your network, shown alongside the printer's own camera. Switch between them on the printer's card.")
             }
 
-            if let error {
-                Section { Text(error).foregroundStyle(.red) }
-            }
-
             if draft.id != nil {
                 Section {
                     Button("Remove Printer", role: .destructive) { confirmRemove = true }
@@ -428,6 +424,12 @@ struct MachineEditor: View {
             }
         }
         .formStyle(.grouped)
+        // An alert, not a line at the end of the form, which is out of sight when Save is pressed.
+        .alert("Couldn't Save the Printer", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: {
+            Text(error ?? "")
+        }
         .navigationTitle(draft.id == nil ? "Add Printer" : "Edit Printer")
         .inlineTitle()
         .toolbar {

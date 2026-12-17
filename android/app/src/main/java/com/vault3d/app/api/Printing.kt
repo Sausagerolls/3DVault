@@ -183,6 +183,9 @@ data class Machine(
     /** Night mode is slowing the print down now, until nightEnd ("HH:MM"). */
     val nightNow: Boolean? = null,
     val nightEnd: String? = null,
+    /** Night mode settings: prints run at the slowest speed between nightStart and nightEnd. */
+    val nightMode: Boolean? = null,
+    val nightStart: String? = null,
     val plateCycler: Boolean? = null,
     val cyclerLeft: Int? = null,
 ) {
@@ -202,6 +205,16 @@ suspend fun ApiClient.bedCleared(machine: Int): Machine = call("machines/$machin
 
 /** Bambu Lab print speed levels, by number. */
 val PRINT_SPEEDS = listOf(1 to "Silent", 2 to "Standard", 3 to "Sport", 4 to "Ludicrous")
+
+/** Night mode hours, in this phone's time zone. */
+suspend fun ApiClient.setNightMode(machine: Int, on: Boolean, start: String, end: String) {
+    send("machines/$machine/night-mode", "PUT", json = buildJsonObject {
+        put("night_mode", on)
+        put("night_start", start)
+        put("night_end", end)
+        put("night_tz", java.util.TimeZone.getDefault().id)
+    })
+}
 
 suspend fun ApiClient.setSpeed(machine: Int, level: Int) {
     send("machines/$machine/speed", "PUT", json = buildJsonObject { put("level", level) })

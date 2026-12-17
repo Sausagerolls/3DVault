@@ -82,7 +82,9 @@ def _set_cycler(m: Machine, body: MachineIn) -> None:
         if not 0 <= body.cycler_cool_minutes <= 120:
             raise HTTPException(400, "Cooling time must be between 0 and 120 minutes")
         m.cycler_cool_minutes = body.cycler_cool_minutes
-    if body.cycler_plates is not None:
+    on = body.plate_cycler if body.plate_cycler is not None else m.plate_cycler
+    # Apps send the plate count with the cycler off too, as 0 when it has never been set.
+    if body.cycler_plates is not None and (on or body.cycler_plates):
         if not 1 <= body.cycler_plates <= 100:
             raise HTTPException(400, "The cycler must hold between 1 and 100 plates")
         m.cycler_plates = body.cycler_plates
@@ -301,6 +303,25 @@ async def light(machine_id: int, body: LightIn, user: User = Depends(current_use
     except DriverError as e:
         raise HTTPException(409, str(e))
     manager.wake()
+
+
+class NightIn(BaseModel):
+    night_mode: bool
+    night_start: str
+    night_end: str
+    night_tz: str = ""
+
+
+@router.put("/machines/{machine_id}/night-mode")
+def set_night_mode(machine_id: int, body: NightIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Night mode on its own, for apps without the full printer settings."""
+    m = _machine(db, machine_id)
+    _set_night(m, MachineIn(
+        name=m.name, kind=m.kind, night_mode=body.night_mode, night_start=body.night_start,
+        night_end=body.night_end, night_tz=body.night_tz,
+    ))
+    db.commit()
+    return _machine_out(db, m)
 
 
 class SpeedIn(BaseModel):

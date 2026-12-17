@@ -117,6 +117,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.vault3d.app.api.PRINT_SPEEDS
 import com.vault3d.app.api.setSpeed
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.Switch
+import com.vault3d.app.api.setNightMode
 
 /** A confirmation waiting for an answer: what to ask, and what to do on yes. */
 private data class Ask(val title: String, val text: String, val confirm: String, val destructive: Boolean, val run: suspend () -> Unit)
@@ -377,6 +381,20 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
                             }) { Text("Power Off After Print") }
                         }
                     }
+                }
+            }
+
+            if (m.kind == "bambu" || m.kind == "simulated") {
+                var editNight by remember { mutableStateOf(false) }
+                TextButton(onClick = { editNight = true }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                    Text(
+                        if (m.nightMode == true) "🌙 Night mode ${m.nightStart ?: ""}–${m.nightEnd ?: ""}" else "🌙 Night mode off",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (editNight) NightModeDialog(m, onDismiss = { editNight = false }) { on, start, end ->
+                    editNight = false
+                    act { vault.call { it.setNightMode(m.id, on, start, end) } }
                 }
             }
 
@@ -665,5 +683,69 @@ private fun SlotDot(hex: String, faded: Boolean) {
     Box(
         Modifier.size(12.dp).alpha(if (faded) 0.3f else 1f).clip(CircleShape).background(colour)
             .border(1.dp, Color.Gray.copy(alpha = 0.5f), CircleShape),
+    )
+}
+
+
+/** Night mode: prints run at the slowest speed between two times, then go back to their speed. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NightModeDialog(m: Machine, onDismiss: () -> Unit, onSave: (Boolean, String, String) -> Unit) {
+    fun parse(t: String?, fallback: Pair<Int, Int>): Pair<Int, Int> {
+        val p = t?.split(":")?.mapNotNull { it.toIntOrNull() }
+        return if (p != null && p.size == 2) p[0] to p[1] else fallback
+    }
+    var on by remember { mutableStateOf(m.nightMode == true) }
+    var start by remember { mutableStateOf(parse(m.nightStart, 22 to 0)) }
+    var end by remember { mutableStateOf(parse(m.nightEnd, 7 to 0)) }
+    var picking by remember { mutableStateOf<String?>(null) }
+    val fmt = { t: Pair<Int, Int> -> "%02d:%02d".format(t.first, t.second) }
+
+    val which = picking
+    if (which != null) {
+        val initial = if (which == "start") start else end
+        val state = rememberTimePickerState(initial.first, initial.second, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { picking = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    val t = state.hour to state.minute
+                    if (which == "start") start = t else end = t
+                    picking = null
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { picking = null }) { Text("Cancel") } },
+            text = { TimePicker(state = state) },
+        )
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Night Mode") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Night mode", modifier = Modifier.weight(1f))
+                    Switch(checked = on, onCheckedChange = { on = it })
+                }
+                if (on) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { picking = "start" }) { Text("From ${fmt(start)}") }
+                        OutlinedButton(onClick = { picking = "end" }) { Text("Until ${fmt(end)}") }
+                    }
+                }
+                Text(
+                    "Prints on ${m.name} run at the slowest speed (Silent) in these hours, then go back to the speed they had. " +
+                        "Set a faster speed during the night and that print stays at it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !on || start != end, onClick = { onSave(on, fmt(start), fmt(end)) }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
