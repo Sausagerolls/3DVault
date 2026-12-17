@@ -836,3 +836,31 @@ public func formatMoney(_ value: Double?, _ currency: String?) -> String? {
     guard let value else { return nil }
     return value.formatted(.currency(code: currency ?? "GBP"))
 }
+
+/// An OrcaSlicer preset shared between OrcaSlicers by the 3DVault plugin.
+public struct SharedPreset: Codable, Hashable, Identifiable, Sendable {
+    public let kind: String  // machine | process | filament
+    public let name: String
+    public let inherits: String?
+    public let deleted: Bool
+    public let updatedAt: Double
+    public let updatedBy: String
+    public var id: String { "\(kind)/\(name)" }
+    public var updated: Date { Date(timeIntervalSince1970: updatedAt) }
+}
+
+extension APIClient {
+    public func sharedPresets() async throws -> [SharedPreset] { try await get("slicer-sync/presets") }
+
+    /// The preset's settings, as OrcaSlicer saved them.
+    public func sharedPresetSettings(_ p: SharedPreset) async throws -> [String: JSONValue] {
+        struct Out: Decodable { let content: [String: JSONValue]? }
+        let out: Out = try await get("slicer-sync/presets/\(p.kind)/\(p.name)")
+        return out.content ?? [:]
+    }
+
+    /// Removes it here and, at their next share, from every OrcaSlicer that shares presets.
+    public func deleteSharedPreset(_ p: SharedPreset) async throws {
+        _ = try await send("slicer-sync/presets/\(p.kind)/\(p.name)", method: "DELETE")
+    }
+}

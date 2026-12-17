@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, ApiError, BASE, directOrigin, formatBytes, type CameraConfig, type CameraDevice, type StorageDrive, type StorageStatus, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
@@ -415,6 +415,105 @@ function SlicerProfiles() {
   );
 }
 
+type SharedPreset = {
+  kind: "machine" | "process" | "filament";
+  name: string;
+  hash: string;
+  inherits: string;
+  deleted: boolean;
+  updated_at: number;
+  updated_by: string;
+};
+const PRESET_KINDS: Record<SharedPreset["kind"], string> = { machine: "Printers", process: "Processes", filament: "Filaments" };
+
+/** Presets the OrcaSlicer plugin shares between OrcaSlicers. Server slicing can use them too. */
+function SharedPresets() {
+  const list = useQuery({ queryKey: ["shared-presets"], queryFn: () => api<SharedPreset[]>("/slicer-sync/presets") });
+  const run = useRun();
+  const inv = useInvalidate();
+  const [open, setOpen] = useState<string | null>(null);
+  const [shown, setShown] = useState<Record<string, unknown> | null>(null);
+  const live = (list.data ?? []).filter((p) => !p.deleted);
+  const key = (p: SharedPreset) => `${p.kind}/${p.name}`;
+  const path = (p: SharedPreset) => `/slicer-sync/presets/${p.kind}/${encodeURIComponent(p.name)}`;
+  const toggle = async (p: SharedPreset) => {
+    if (open === key(p)) {
+      setOpen(null);
+      return;
+    }
+    setOpen(key(p));
+    setShown(null);
+    const got = await api<{ content: Record<string, unknown> | null }>(path(p));
+    setShown(got.content ?? {});
+  };
+  const remove = async (p: SharedPreset) => {
+    if (!window.confirm(`Remove “${p.name}”? It's removed from every OrcaSlicer that shares presets, at its next share.`)) return;
+    await run(async () => {
+      await api(path(p), { method: "DELETE" });
+      inv("shared-presets");
+      inv("slicer-printers");
+    }, "Preset removed");
+  };
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <h3 style={{ margin: "8px 0 0" }}>Shared presets</h3>
+      <p className="dim" style={{ margin: 0 }}>
+        Your OrcaSlicer presets, shared between OrcaSlicers by the 3DVault plugin. Slicing in 3DVault can use them too: they appear
+        with the built-in printers, processes and filaments.
+      </p>
+      {!live.length && <p className="dim" style={{ margin: 0 }}>None yet. Install the 3DVault plugin in OrcaSlicer and press Share Now on its tab.</p>}
+      {(Object.keys(PRESET_KINDS) as SharedPreset["kind"][]).map((k) => {
+        const rows = live.filter((p) => p.kind === k);
+        if (!rows.length) return null;
+        return (
+          <div key={k}>
+            <div className="dim" style={{ fontSize: 12, margin: "6px 0 2px" }}>{PRESET_KINDS[k]}</div>
+            <table className="list">
+              <tbody>
+                {rows.map((p) => (
+                  <Fragment key={key(p)}>
+                    <tr style={{ cursor: "pointer" }} onClick={() => toggle(p)}>
+                      <td>{p.name}</td>
+                      <td className="dim">{p.inherits ? `Based on ${p.inherits}` : ""}</td>
+                      <td className="dim">{p.updated_by} · {new Date(p.updated_at * 1000).toLocaleString()}</td>
+                      <td style={{ textAlign: "right" }}>
+                        <button className="small danger" onClick={(e) => { e.stopPropagation(); remove(p); }}>Remove</button>
+                      </td>
+                    </tr>
+                    {open === key(p) && (
+                      <tr>
+                        <td colSpan={4}>
+                          {shown === null ? (
+                            <span className="dim">Loading…</span>
+                          ) : (
+                            <table className="list" style={{ fontSize: 12 }}>
+                              <tbody>
+                                {Object.entries(shown)
+                                  .filter(([name]) => name !== "printhost_apikey")
+                                  .sort(([a], [b]) => a.localeCompare(b))
+                                  .map(([name, v]) => (
+                                    <tr key={name}>
+                                      <td className="dim" style={{ whiteSpace: "nowrap" }}>{name}</td>
+                                      <td style={{ wordBreak: "break-word" }}>{Array.isArray(v) ? v.join(", ") : String(v)}</td>
+                                    </tr>
+                                  ))}
+                              </tbody>
+                            </table>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Machines() {
   const kinds = useQuery({ queryKey: ["machine-kinds"], queryFn: () => api<MachineKind[]>("/machine-kinds") });
   const machines = useQuery({ queryKey: ["machines"], queryFn: () => api<Machine[]>("/machines"), refetchInterval: 5000 });
@@ -486,6 +585,7 @@ function Machines() {
       )}
       <p className="dim" style={{ margin: 0 }}>Printers 3DVault can send prints to. Everyone signed in can print to them and see their status.</p>
       <SlicerProfiles />
+      <SharedPresets />
       {!!machines.data?.length && (
         <table className="list">
           <tbody>

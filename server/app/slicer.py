@@ -118,6 +118,19 @@ def user_dir() -> Path:
     return d
 
 
+def shared_dir() -> Path:
+    """Presets shared by the OrcaSlicer plugin (api_slicersync), written out as files so the
+    slicer finds them like imported ones."""
+    d = settings.data_dir / "slicer" / "shared"
+    for t in TYPES:
+        (d / t).mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def preset_filename(name: str) -> str:
+    return re.sub(r"[^\w .@()+-]", "_", name)[:120] + ".json"
+
+
 class ProfileIndex:
     """Every system and imported profile by type and name. Built once, rebuilt after imports."""
 
@@ -141,7 +154,9 @@ class ProfileIndex:
         roots = []
         if SYSTEM_DIR.is_dir():
             roots += [(v.name, v, False) for v in sorted(SYSTEM_DIR.iterdir()) if v.is_dir()]
+        # Shared presets come after imported ones, so an imported preset of the same name wins.
         roots.append(("User", user_dir(), True))
+        roots.append(("Shared", shared_dir(), True))
         for vendor, root, user in roots:
             for t in TYPES:
                 for path in (root / t).rglob("*.json"):
@@ -219,7 +234,7 @@ class ProfileIndex:
         return sorted(
             ({"name": e["name"], "vendor": e["vendor"], "model": e["printer_model"], "user": e["user"]}
              for (t, _), es in self.entries().items() if t == "machine" for e in es if e["instantiation"]),
-            key=lambda p: (p["vendor"] != "User", p["vendor"], p["name"]),
+            key=lambda p: (p["vendor"] not in ("User", "Shared"), p["vendor"], p["name"]),
         )
 
     def for_printer(self, t: str, printer: str) -> list[dict]:
@@ -319,8 +334,7 @@ def _store(data: dict, path: str = "") -> tuple[str, str]:
         # Bundles carry the built-in printer they were made for; the server already has it.
         return "", f"“{name}” is already built in"
     data = {**data, "type": t}
-    safe = re.sub(r"[^\w .@()+-]", "_", name)[:120]
-    (user_dir() / t / f"{safe}.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
+    (user_dir() / t / preset_filename(name)).write_text(json.dumps(data, indent=1), encoding="utf-8")
     return name, ""
 
 

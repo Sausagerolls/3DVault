@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Shared presets: Settings > Printers in the web app and Printer Setup > Shared Presets in the
+  Mac, iPhone and iPad apps list the presets the OrcaSlicer plugin shares, with their settings,
+  and can remove one. Slicing in 3DVault can use them too: shared printers, processes and
+  filaments appear with the built-in ones.
 - OrcaSlicer plugin 1.3: share your printer, process and filament presets between OrcaSlicers
   through 3DVault. Presets made or changed in one OrcaSlicer go to 3DVault, and the others
   bring them in at their next share (restart OrcaSlicer to see them). The later edit wins, and

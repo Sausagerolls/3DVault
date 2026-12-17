@@ -25,6 +25,7 @@ storage.clear_stale_moving()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    api_slicersync.write_all()
     manager.start()
     await announcer.start(settings.port, app.version)
     yield

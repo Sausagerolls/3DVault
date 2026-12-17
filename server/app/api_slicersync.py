@@ -13,8 +13,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from . import slicer
 from .auth import current_user
-from .db import get_db
+from .db import get_db, session_scope
 from .models import SlicerPreset, User
 
 router = APIRouter(prefix="/api/v1/slicer-sync", tags=["slicer sync"])
@@ -34,6 +35,50 @@ def _check(kind: str, name: str) -> None:
         raise HTTPException(400, "Invalid preset name")
 
 
+def _write_file(p: SlicerPreset) -> None:
+    """Keep the slicer's copy of a shared preset in step, so server slicing can use it."""
+    path = slicer.shared_dir() / p.kind / slicer.preset_filename(p.name)
+    if p.deleted or not p.content:
+        path.unlink(missing_ok=True)
+    else:
+        data = json.loads(p.content)
+        data.update(name=p.name, type=p.kind)
+        data.setdefault("instantiation", "true")
+        data.setdefault("from", "User")
+        path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    slicer.profiles.invalidate()
+
+
+def write_all() -> None:
+    """Write every shared preset out for the slicer, at startup."""
+    try:
+        d = slicer.shared_dir()
+        with session_scope() as db:
+            rows = db.query(SlicerPreset).all()
+            keep = set()
+            for p in rows:
+                if not p.deleted and p.content:
+                    keep.add((p.kind, slicer.preset_filename(p.name)))
+                    _write_file(p)
+        for t in slicer.TYPES:
+            for f in (d / t).glob("*.json"):
+                if (t, f.name) not in keep:
+                    f.unlink(missing_ok=True)
+        slicer.profiles.invalidate()
+    except Exception:
+        import logging
+        logging.getLogger("vault").exception("couldn't write the shared slicer presets")
+
+
+def _inherits(p: SlicerPreset) -> str:
+    if p.deleted or not p.content:
+        return ""
+    try:
+        return str(json.loads(p.content).get("inherits") or "")
+    except ValueError:
+        return ""
+
+
 def _out(p: SlicerPreset, content: bool = False) -> dict:
     out = {
         "kind": p.kind,
@@ -43,6 +88,7 @@ def _out(p: SlicerPreset, content: bool = False) -> dict:
         "deleted": p.deleted,
         "updated_at": p.updated_at.replace(tzinfo=timezone.utc).timestamp(),
         "updated_by": p.updated_by,
+        "inherits": _inherits(p),
     }
     if content:
         out["content"] = json.loads(p.content) if p.content and not p.deleted else None
@@ -91,6 +137,7 @@ def put_preset(kind: str, name: str, body: PresetIn, db: Session = Depends(get_d
         p.updated_at = min(edited, now).replace(tzinfo=None)
         p.updated_by = (body.source.strip() or user.username)[:128]
     db.commit()
+    _write_file(p)
     return _out(p)
 
 
@@ -103,4 +150,5 @@ def delete_preset(kind: str, name: str, source: str = "", db: Session = Depends(
         p.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         p.updated_by = (source.strip() or user.username)[:128]
         db.commit()
+        _write_file(p)
     return Response(status_code=204)

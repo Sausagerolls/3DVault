@@ -94,6 +94,11 @@ struct PrinterSetupView: View {
             }
 
             Section {
+                NavigationLink {
+                    SharedPresetsView()
+                } label: {
+                    Label("Shared Presets", systemImage: "arrow.triangle.2.circlepath")
+                }
                 if slicerAvailable {
                     Button { importing = true } label: { Label("Import Presets…", systemImage: "square.and.arrow.down") }
                 } else {
@@ -104,7 +109,7 @@ struct PrinterSetupView: View {
                 Text("Slicer Presets")
             } footer: {
                 if slicerAvailable {
-                    Text("Printer, process or filament presets exported from OrcaSlicer or Bambu Studio.")
+                    Text("Shared presets are the ones the 3DVault plugin shares between your OrcaSlicers; slicing here can use them too. Or import presets exported from OrcaSlicer or Bambu Studio.")
                 }
             }
 
@@ -673,4 +678,147 @@ private func hhmm(_ text: Binding<String>) -> Binding<Date> {
             text.wrappedValue = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
         }
     )
+}
+
+
+/// Presets the OrcaSlicer plugin shares between OrcaSlicers. Server slicing can use them too.
+struct SharedPresetsView: View {
+    @Environment(AppState.self) private var state
+    @State private var presets: [SharedPreset] = []
+    @State private var loaded = false
+    @State private var error: String?
+    @State private var removing: SharedPreset?
+
+    private static let kinds = [("machine", "Printers"), ("process", "Processes"), ("filament", "Filaments")]
+
+    var body: some View {
+        Form {
+            let live = presets.filter { !$0.deleted }
+            if loaded && live.isEmpty {
+                Section {
+                    Text("None yet. Install the 3DVault plugin in OrcaSlicer and press Share Now on its tab.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            ForEach(Self.kinds, id: \.0) { kind, title in
+                let rows = live.filter { $0.kind == kind }
+                if !rows.isEmpty {
+                    Section(title) {
+                        ForEach(rows) { p in
+                            NavigationLink {
+                                SharedPresetDetail(preset: p)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(p.name)
+                                    Text([p.inherits.map { "Based on \($0)" }, "\(p.updatedBy), \(p.updated.formatted(date: .abbreviated, time: .shortened))"]
+                                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .contextMenu {
+                                Button(role: .destructive) { removing = p } label: { Label("Remove", systemImage: "trash") }
+                            }
+                            .swipeActions {
+                                Button(role: .destructive) { removing = p } label: { Label("Remove", systemImage: "trash") }
+                            }
+                        }
+                    }
+                }
+            }
+            Section {
+            } footer: {
+                Text("Your OrcaSlicer presets, shared between OrcaSlicers by the 3DVault plugin. Slicing in 3DVault can use them too: they're listed with the built-in printers, processes and filaments.")
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Shared Presets")
+        .overlay { if !loaded { ProgressView() } }
+        .task { await load() }
+        .refreshable { await load() }
+        .confirmationDialog("Remove \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button("Remove Preset", role: .destructive) { if let p = removing { remove(p) } }
+        } message: {
+            Text("It's also removed from every OrcaSlicer that shares presets, at its next share. Each keeps a copy in the plugin's folder.")
+        }
+        .alert("Couldn't Load Shared Presets", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: {
+            Text(error ?? "")
+        }
+    }
+
+    private func load() async {
+        guard let client = state.client else { return }
+        do {
+            presets = try await client.sharedPresets()
+        } catch {
+            self.error = error.localizedDescription
+        }
+        loaded = true
+    }
+
+    private func remove(_ p: SharedPreset) {
+        guard let client = state.client else { return }
+        Task {
+            do {
+                try await client.deleteSharedPreset(p)
+                await load()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// The settings a shared preset changes from the preset it's based on.
+struct SharedPresetDetail: View {
+    @Environment(AppState.self) private var state
+    let preset: SharedPreset
+    @State private var settings: [(String, String)]?
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            if let error {
+                Text(error).foregroundStyle(.red)
+            } else if let settings {
+                Section {
+                    ForEach(settings, id: \.0) { key, value in
+                        LabeledContent(key) {
+                            Text(value).textSelection(.enabled).multilineTextAlignment(.trailing)
+                        }
+                        .font(.callout)
+                    }
+                } footer: {
+                    Text(preset.inherits.map { "Everything else comes from \($0)." } ?? "")
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(preset.name)
+        .inlineTitle()
+        .task {
+            guard let client = state.client else { return }
+            do {
+                let content = try await client.sharedPresetSettings(preset)
+                settings = content
+                    .filter { $0.key != "printhost_apikey" }
+                    .map { ($0.key, Self.text($0.value)) }
+                    .sorted { $0.0 < $1.0 }
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private static func text(_ v: JSONValue) -> String {
+        switch v {
+        case .string(let s): s
+        case .array(let a): a.map(text).joined(separator: ", ")
+        case .null: ""
+        default: v.description
+        }
+    }
 }
