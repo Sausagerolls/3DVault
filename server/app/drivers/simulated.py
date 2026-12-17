@@ -33,6 +33,7 @@ class SimulatedDriver(Driver):
         self._fail = False
         self._ended_progress = 0.0
         self._light = True
+        self._speed = 2
 
     def _elapsed(self, now: float) -> float:
         return (self._paused_at if self._state == "paused" else now) - self._started
@@ -55,7 +56,7 @@ class SimulatedDriver(Driver):
             s = Status(state=self._state, file=self._file, ams=[
                 AmsSlot(0, 0, "PLA", "#F2F2F2", 80), AmsSlot(0, 1, "PLA", "#1E1E1E", 55),
                 AmsSlot(0, 2, "PETG", "#D9302C", 100), AmsSlot(0, 3, "PLA", "#2F6FDE", 20),
-            ], ams_trays=[0, 1, 2, 3], light=self._light)
+            ], ams_trays=[0, 1, 2, 3], light=self._light, speed=self._speed)
             hot = self._state in ("preparing", "printing", "paused")
             heat = min(1.0, self._elapsed(time.monotonic()) / HEAT_SECONDS) if hot else 0
             s.nozzle = Temp(round(25 + 195 * heat, 1), 220 if hot else 0)
@@ -108,6 +109,10 @@ class SimulatedDriver(Driver):
     def set_light(self, on: bool) -> None:
         with self._lock:
             self._light = on
+
+    def set_speed(self, level: int) -> None:
+        with self._lock:
+            self._speed = level
 
     def snapshot(self) -> bytes | None:
         from PIL import Image, ImageDraw

@@ -224,6 +224,24 @@ private struct PrinterCard: View {
                     }
                     Button(role: .destructive) { confirmCancel = true } label: { Label("Stop", systemImage: "stop.fill") }
                         .buttonStyle(.bordered)
+                    if let speed = s.speed {
+                        Menu {
+                            Picker("Print Speed", selection: Binding(get: { speed }, set: { setSpeed($0) })) {
+                                ForEach(printSpeeds, id: \.level) { Label($0.name, systemImage: $0.symbol).tag($0.level) }
+                            }
+                        } label: {
+                            let current = printSpeeds.first { $0.level == speed }
+                            Label(current?.name ?? "Speed", systemImage: current?.symbol ?? "speedometer")
+                                #if os(iOS)
+                                .labelStyle(.iconOnly)
+                                #endif
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.bordered)
+                        .fixedSize()
+                        .help("Print speed")
+                        .accessibilityLabel("Print speed: \(printSpeeds.first { $0.level == speed }?.name ?? "")")
+                    }
                     if let light = s.light {
                         Button { setLight(!light) } label: {
                             Label(light ? "Light On" : "Light Off", systemImage: light ? "lightbulb.fill" : "lightbulb")
@@ -464,6 +482,11 @@ private struct PrinterCard: View {
 
     private func control(_ action: String) {
         run { try await $0.control(machine: machine.id, action) }
+    }
+
+    private func setSpeed(_ level: Int) {
+        let id = machine.id
+        run { try await $0.setSpeed(machine: id, level: level) }
     }
 
     private func setLight(_ on: Bool) {

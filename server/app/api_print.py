@@ -269,6 +269,25 @@ async def light(machine_id: int, body: LightIn, user: User = Depends(current_use
     manager.wake()
 
 
+class SpeedIn(BaseModel):
+    # 1 silent, 2 standard, 3 sport, 4 ludicrous
+    level: int
+
+
+@router.put("/machines/{machine_id}/speed", status_code=204)
+async def speed(machine_id: int, body: SpeedIn, user: User = Depends(current_user)):
+    """Set the print speed level of a print under way. status.speed says whether a printer has
+    speed levels, and which one it's on."""
+    if not 1 <= body.level <= 4:
+        raise HTTPException(400, "The speed level is 1 (silent) to 4 (ludicrous)")
+    try:
+        driver = manager.driver(machine_id)
+        await asyncio.to_thread(driver.set_speed, body.level)
+    except DriverError as e:
+        raise HTTPException(409, str(e))
+    manager.wake()
+
+
 @router.post("/machines/{machine_id}/bed-cleared")
 def bed_cleared(machine_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     m = _machine(db, machine_id)

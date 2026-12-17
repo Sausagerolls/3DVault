@@ -39,6 +39,8 @@ data class PrinterStatus(
     val alerts: List<PrinterAlert>? = null,
     /** The printer's light, or null when it has none 3DVault can switch. */
     val light: Boolean? = null,
+    /** Print speed level: 1 silent, 2 standard, 3 sport, 4 ludicrous. Null when it can't be set. */
+    val speed: Int? = null,
 ) {
     val isBusy get() = state in setOf("preparing", "printing", "paused")
 }
@@ -194,6 +196,13 @@ suspend fun ApiClient.control(machine: Int, action: String) {
 }
 
 suspend fun ApiClient.bedCleared(machine: Int): Machine = call("machines/$machine/bed-cleared", "POST")
+
+/** Bambu Lab print speed levels, by number. */
+val PRINT_SPEEDS = listOf(1 to "Silent", 2 to "Standard", 3 to "Sport", 4 to "Ludicrous")
+
+suspend fun ApiClient.setSpeed(machine: Int, level: Int) {
+    send("machines/$machine/speed", "PUT", json = buildJsonObject { put("level", level) })
+}
 
 suspend fun ApiClient.setLight(machine: Int, on: Boolean) {
     send("machines/$machine/light", "PUT", json = buildJsonObject { put("on", on) })

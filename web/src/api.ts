@@ -81,6 +81,8 @@ export type PrinterStatus = {
   alerts?: PrinterAlert[];
   /** The printer's light, or null when it has none 3DVault can switch. */
   light?: boolean | null;
+  /** Print speed level: 1 silent, 2 standard, 3 sport, 4 ludicrous. Null when it can't be set. */
+  speed?: number | null;
 };
 /** An error or warning from the printer. text is "" when its meaning isn't known. */
 export type PrinterAlert = { code: string; text: string; url: string; severity: "error" | "warning" | "info" };

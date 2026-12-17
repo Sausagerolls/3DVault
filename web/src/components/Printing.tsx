@@ -200,6 +200,7 @@ function PrinterCard({ m }: { m: Machine }) {
             )}
             <button className="small danger" onClick={() => act("cancel", "Stop this print? It can't be resumed.")}>Stop</button>
             <LightButton m={m} />
+            <SpeedPicker m={m} />
             <PowerOffAfter m={m} />
           </div>
         </div>
@@ -1013,6 +1014,42 @@ function LightButton({ m }: { m: Machine }) {
     <button className={`small ${on ? "primary" : ""}`} disabled={pending} onClick={flip} title={on ? "Turn the printer's light off" : "Turn the printer's light on"}>
       <Icon name="light" size={14} /> {on ? "Light on" : "Light off"}
     </button>
+  );
+}
+
+export const SPEEDS: Record<number, string> = { 1: "Silent", 2: "Standard", 3: "Sport", 4: "Ludicrous" };
+
+/** The print speed of a print under way, for printers with speed levels (Bambu Lab). */
+function SpeedPicker({ m }: { m: Machine }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [pending, setPending] = useState(false);
+  const busy = ["printing", "paused", "preparing"].includes(m.status.state);
+  if (m.status.speed == null || !busy) return null;
+  const set = async (level: number) => {
+    setPending(true);
+    try {
+      await api(`/machines/${m.id}/speed`, { method: "PUT", json: { level } });
+      qc.invalidateQueries({ queryKey: ["machines"] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <select
+      className="small"
+      value={m.status.speed}
+      disabled={pending}
+      title="Print speed"
+      onChange={(e) => set(Number(e.target.value))}
+      style={{ width: "auto" }}
+    >
+      {Object.entries(SPEEDS).map(([v, label]) => (
+        <option key={v} value={v}>Speed: {label}</option>
+      ))}
+    </select>
   );
 }
 

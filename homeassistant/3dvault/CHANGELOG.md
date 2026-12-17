@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.10.0
+
+- Print speed: while a Bambu Lab printer is printing, set its speed to Silent, Standard, Sport
+  or Ludicrous from the printer card in the web app, the Mac, iPhone and iPad apps and Android,
+  as on the printer's screen. The Home Assistant integration (1.3.1) adds a "Print speed" select.
+- OrcaSlicer plugin 1.1: the 3DVault tab now picks up a plain slice. OrcaSlicer only runs the
+  plugin's slicing step on export or upload, so the tab now finds the sliced G-code through
+  OrcaSlicer's log.
+
 ## 1.9.9
 
 - Prints started outside 3DVault on a Bambu Lab printer (from OrcaSlicer, Bambu Studio or

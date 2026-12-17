@@ -1,4 +1,4 @@
-"""The spool loaded on each printer, chosen from 3DVault's spool library."""
+"""The spool loaded on each printer, chosen from 3DVault's spool library, and the print speed."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VaultConfigEntry, add: A
         new = [mid for mid in coordinator.data.machines if mid not in known]
         known.update(new)
         add(VaultSpoolSelect(coordinator, mid) for mid in new)
+        add(VaultSpeedSelect(coordinator, mid) for mid in new)
 
     discover()
     entry.async_on_unload(coordinator.async_add_listener(discover))
@@ -69,6 +70,42 @@ class VaultSpoolSelect(VaultEntity, SelectEntity):
             raise HomeAssistantError("That spool isn't in the spool library any more")
         try:
             await self.coordinator.client.load_spool(self.machine_id, spools[option])
+        except VaultError as e:
+            raise HomeAssistantError(str(e)) from e
+        await self.coordinator.async_request_refresh()
+
+
+SPEEDS = {1: "Silent", 2: "Standard", 3: "Sport", 4: "Ludicrous"}
+
+
+class VaultSpeedSelect(VaultEntity, SelectEntity):
+    """The print speed level, while a print runs on a printer that has speed levels."""
+
+    _attr_translation_key = "speed"
+    _attr_icon = "mdi:speedometer"
+    _attr_options = list(SPEEDS.values())
+
+    def __init__(self, coordinator, machine_id: int) -> None:
+        super().__init__(coordinator, machine_id, "speed_select")
+
+    @property
+    def _status(self) -> dict:
+        return (self.machine or {}).get("status") or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._status.get("speed") is not None and self._status.get("state") in ("printing", "paused", "preparing")
+
+    @property
+    def current_option(self) -> str | None:
+        return SPEEDS.get(self._status.get("speed"))
+
+    async def async_select_option(self, option: str) -> None:
+        level = next((k for k, v in SPEEDS.items() if v == option), None)
+        if level is None:
+            raise HomeAssistantError("Unknown print speed")
+        try:
+            await self.coordinator.client.set_speed(self.machine_id, level)
         except VaultError as e:
             raise HomeAssistantError(str(e)) from e
         await self.coordinator.async_request_refresh()

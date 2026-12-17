@@ -15,6 +15,11 @@ public struct AmsSlot: Codable, Hashable, Sendable {
     public let remaining: Int?
 }
 
+/// Bambu Lab print speed levels, by number.
+public let printSpeeds: [(level: Int, name: String, symbol: String)] = [
+    (1, "Silent", "tortoise"), (2, "Standard", "figure.walk"), (3, "Sport", "figure.run"), (4, "Ludicrous", "hare"),
+]
+
 public struct PrinterStatus: Codable, Hashable, Sendable {
     /// offline | idle | preparing | printing | paused | finished | failed
     public let state: String
@@ -31,6 +36,9 @@ public struct PrinterStatus: Codable, Hashable, Sendable {
     public let alerts: [PrinterAlert]?
     /// The printer's light, or nil when it has none 3DVault can switch (or the server is older).
     public let light: Bool?
+    /// Print speed level: 1 silent, 2 standard, 3 sport, 4 ludicrous. Nil when it can't be set
+    /// (or the server is older).
+    public let speed: Int?
 
     public var isBusy: Bool { ["preparing", "printing", "paused"].contains(state) }
 }
@@ -594,6 +602,11 @@ extension APIClient {
     }
 
     /// Turn the printer's light on or off. Only for printers whose status reports `light`.
+    /// Set the print speed level of a print under way: 1 silent to 4 ludicrous.
+    public func setSpeed(machine: Int, level: Int) async throws {
+        _ = try await send("machines/\(machine)/speed", method: "PUT", json: ["level": .number(Double(level))])
+    }
+
     public func setLight(machine: Int, on: Bool) async throws {
         _ = try await send("machines/\(machine)/light", method: "PUT", json: ["on": .bool(on)])
     }

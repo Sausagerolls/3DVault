@@ -47,6 +47,9 @@ class Status:
     alerts: list[dict] = field(default_factory=list)
     # The printer's light: True or False, or None when it has no light 3DVault can switch.
     light: bool | None = None
+    # Print speed level while printing: 1 silent, 2 standard, 3 sport, 4 ludicrous. None when the
+    # printer has no speed levels 3DVault can set.
+    speed: int | None = None
     updated_at: float = field(default_factory=time)
 
     def as_dict(self) -> dict:
@@ -113,6 +116,10 @@ class Driver:
 
     def set_light(self, on: bool) -> None:
         raise DriverError("This printer's light can't be switched from 3DVault")
+
+    def set_speed(self, level: int) -> None:
+        """Set the print speed level (see Status.speed)."""
+        raise DriverError("This printer's speed can't be set from 3DVault")
 
     def snapshot(self) -> bytes | None:
         """One JPEG frame from the printer camera, or None when there is no camera."""

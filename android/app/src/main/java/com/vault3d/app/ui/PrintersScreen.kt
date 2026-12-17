@@ -113,6 +113,10 @@ import com.vault3d.app.api.Spool
 import com.vault3d.app.api.spools
 import com.vault3d.app.api.loadSpool
 import com.vault3d.app.api.renameJob
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.vault3d.app.api.PRINT_SPEEDS
+import com.vault3d.app.api.setSpeed
 
 /** A confirmation waiting for an answer: what to ask, and what to do on yes. */
 private data class Ask(val title: String, val text: String, val confirm: String, val destructive: Boolean, val run: suspend () -> Unit)
@@ -320,6 +324,22 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
                         onClick = { onAsk(Ask("Stop this print?", "It can't be resumed.", "Stop", true) { vault.call { it.control(m.id, "cancel") } }) },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) { Text("Stop") }
+                    s.speed?.let { speed ->
+                        var open by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { open = true }) {
+                                Text("Speed: " + (PRINT_SPEEDS.firstOrNull { it.first == speed }?.second ?: "?"))
+                            }
+                            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                                PRINT_SPEEDS.forEach { (level, name) ->
+                                    DropdownMenuItem(
+                                        text = { Text(if (level == speed) "$name  ✓" else name) },
+                                        onClick = { open = false; if (level != speed) act { vault.call { it.setSpeed(m.id, level) } } },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     s.light?.let { light ->
                         val flip = { act { vault.call { it.setLight(m.id, !light) } } }
                         if (light) {

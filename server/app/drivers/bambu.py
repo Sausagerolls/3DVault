@@ -155,6 +155,11 @@ def parse_status(p: dict) -> Status:
             continue
         if alert["code"] not in {a["code"] for a in s.alerts}:
             s.alerts.append(alert)
+    try:
+        level = int(p.get("spd_lvl"))
+        s.speed = level if 1 <= level <= 4 else None
+    except (TypeError, ValueError):
+        pass
     for led in p.get("lights_report") or []:
         if isinstance(led, dict) and led.get("node") == "chamber_light":
             s.light = led.get("mode") != "off"
@@ -419,6 +424,14 @@ class BambuDriver(Driver):
 
     def cancel(self) -> None:
         self._publish({"print": {"sequence_id": "0", "command": "stop", "param": ""}})
+
+    def set_speed(self, level: int) -> None:
+        if self.status().state not in ("printing", "paused", "preparing"):
+            raise DriverError("The speed can only be changed while printing")
+        self._publish({"print": {"sequence_id": "0", "command": "print_speed", "param": str(level)}})
+        # Show the change straight away; the printer's next report confirms it.
+        with self._lock:
+            self._state.setdefault("print", {})["spd_lvl"] = level
 
     def set_light(self, on: bool) -> None:
         mode = "on" if on else "off"
