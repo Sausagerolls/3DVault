@@ -18,12 +18,17 @@ When you slice for a 3DVault print host, it only looks at that printer's spools.
 4. The first time the tab talks to 3DVault, OrcaSlicer asks whether the plugin may connect to
    that address. Choose Yes.
 
-Slice a plate and open the 3DVault tab. It updates by itself after each slice; **Refresh**
-checks the spools again.
+Open the 3DVault tab. It lists your 3DVault printers and the spools loaded on each, and after
+each slice, the filament the plate needs next to those spools. **Refresh** checks again.
 
 OrcaSlicer doesn't give plugins a slice's statistics, so the tab finds the G-code of the plate
-on screen through OrcaSlicer's own log and reads it. The first time for each plate, each time
-OrcaSlicer is opened, OrcaSlicer asks whether the plugin may read that file: choose Yes.
+on screen through OrcaSlicer's own log and reads it from OrcaSlicer's temporary folder. When
+OrcaSlicer loads the plugin it asks once whether the plugin may read that folder: choose Yes.
+With more than one OrcaSlicer window open, each tab follows its own window's slices.
+
+Updating from plugin 1.1: install the new file the same way, then quit and reopen OrcaSlicer.
+Plugin 1.1 asked to read each plate's file, and on a Mac OrcaSlicer then blocked the file
+anyway (it checks /private/var/... against the /var/... it was given).
 
 Optional: choose **3DVault filament check** under Process > Others > Slicing Pipeline Plugin
 (Advanced mode) in your process presets. G-code you export or send is then read as it's
