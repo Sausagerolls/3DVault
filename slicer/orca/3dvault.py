@@ -5,13 +5,19 @@
 # name = "3DVault"
 # description = "Checks the filament a sliced plate needs against the spools loaded in your 3DVault printers."
 # author = "3DVault"
-# version = "1.0.0"
+# version = "1.1.0"
 # ///
 """3DVault plugin for OrcaSlicer 2.5 and later.
 
-After each slice it reads how much of each filament the plate needs, and its "3DVault" tab
-shows that next to the spools loaded in your printers (on their own holders and in their AMS
-slots), warning when the matching spool hasn't enough left.
+After each slice its "3DVault" tab shows how much of each filament the plate needs next to the
+spools loaded in your printers (on their own holders and in their AMS slots), warning when the
+matching spool hasn't enough left.
+
+OrcaSlicer doesn't hand plugins the slice's statistics, so the tab finds the G-code of the
+plate on screen through OrcaSlicer's own log ("load_gcode: mapping file ...") and reads the
+statistics at its start and end. OrcaSlicer asks once per plate, each time it's opened, whether
+the plugin may read that file. With "3DVault filament check" chosen under Process > Others >
+Slicing Pipeline Plugin, exported and uploaded G-code is read too, without asking.
 
 Set it up under Plugins > 3DVault > Settings: the 3DVault address (as in the print host
 settings, such as http://192.168.1.10:8000) and an API key. The print host API key you use to
@@ -90,6 +96,37 @@ def gcode_summary(path: str) -> dict:
             "preset": nth("presets", i),
         })
     return {"filaments": filaments}
+
+
+# ------------------------------------------------------------------ finding the slice on screen
+
+_MAPPED = re.compile(r"load_gcode: mapping file (.+?\.gcode)\s*$", re.M)
+
+
+def data_dir() -> str:
+    """OrcaSlicer's data folder: plugin storage is <data dir>/orca_plugins/plugin_data/<plugin>."""
+    return os.path.dirname(os.path.dirname(os.path.dirname(_storage())))
+
+
+def latest_gcode_from_log(log_dir: str) -> str | None:
+    """The G-code OrcaSlicer last loaded for its preview, from the newest log that names one."""
+    try:
+        logs = [os.path.join(log_dir, n) for n in os.listdir(log_dir) if n.startswith("debug_") and ".log" in n and not n.endswith(".enc")]
+    except OSError:
+        return None
+    logs.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    for path in logs[:3]:
+        try:
+            size = os.path.getsize(path)
+            with open(path, "rb") as f:
+                f.seek(max(size - 2 * 1024 * 1024, 0))
+                tail = f.read().decode("utf-8", errors="replace")
+        except OSError:
+            continue
+        found = _MAPPED.findall(tail)
+        if found:
+            return found[-1].strip()
+    return None
 
 
 # ------------------------------------------------------------------ comparing with 3DVault
@@ -210,6 +247,14 @@ def _summary_path() -> str:
     return os.path.join(_storage(), SUMMARY_NAME)
 
 
+def _print_host() -> str:
+    """The print host of the printer preset in use, such as http://nas:8000/print-host/2."""
+    try:
+        return str(orca.host.preset_bundle().current_printer_preset().config_value("print_host") or "")
+    except Exception:
+        return ""
+
+
 def _settings(cap) -> dict:
     try:
         cfg = json.loads(cap.get_config() or "{}")
@@ -310,6 +355,8 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._seen = 0.0
+        self._preview_key = None
+        self._preview = None
 
     def get_name(self):
         return "3DVault"
@@ -326,6 +373,22 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
     def get_config_ui(self):
         return SETTINGS_UI
 
+    def _from_preview(self) -> dict | None:
+        """The statistics of the G-code on screen, read again only when it has changed."""
+        path = latest_gcode_from_log(os.path.join(data_dir(), "log"))
+        if not path:
+            return None
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            return None
+        key = (path, mtime)
+        if key != self._preview_key:
+            summary = gcode_summary(path)
+            summary.update(host=_print_host(), name=os.path.basename(path), at=mtime)
+            self._preview_key, self._preview = key, summary
+        return self._preview
+
     def on_message(self, data):
         if isinstance(data, str):
             try:
@@ -333,15 +396,26 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
             except ValueError:
                 data = {}
         kind = (data or {}).get("type")
+        candidates = []
         try:
             with open(_summary_path(), encoding="utf-8") as f:
-                summary = json.load(f)
+                candidates.append(json.load(f))
         except (OSError, ValueError):
-            summary = None
+            pass
+        problem = ""
+        try:
+            preview = self._from_preview()
+            if preview:
+                candidates.append(preview)
+        except PermissionError:
+            problem = "OrcaSlicer didn't let the plugin read the sliced G-code. Allow it when asked, or choose \"3DVault filament check\" under Process > Others > Slicing Pipeline Plugin and send or export the plate."
+        except OSError as e:
+            problem = f"Couldn't read the sliced G-code: {e}"
+        summary = max(candidates, key=lambda c: c.get("at", 0)) if candidates else None
         if kind == "poll" and (summary is None or summary.get("at", 0) <= self._seen):
             return
         if summary is None:
-            self.post_message(json.dumps({}))
+            self.post_message(json.dumps({"error": problem} if problem else {}))
             return
         self._seen = summary.get("at", 0)
         out = {
