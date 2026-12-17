@@ -235,9 +235,12 @@ private struct PrinterCard: View {
                     }
                     if let speed = s.speed {
                         Menu {
+                            // Inline, so the speeds are the menu itself rather than a submenu.
                             Picker("Print Speed", selection: Binding(get: { speed }, set: { setSpeed($0) })) {
                                 ForEach(printSpeeds, id: \.level) { Label($0.name, systemImage: $0.symbol).tag($0.level) }
                             }
+                            .pickerStyle(.inline)
+                            .labelsHidden()
                         } label: {
                             let current = printSpeeds.first { $0.level == speed }
                             Label(current?.name ?? "Speed", systemImage: current?.symbol ?? "speedometer")
@@ -268,6 +271,10 @@ private struct PrinterCard: View {
                     alarmButton(job)
                     #endif
                 }
+                #if os(iOS)
+                // On a phone held upright the words wrapped onto several lines; the symbols are enough.
+                .labelStyle(.iconOnly)
+                #endif
                 .disabled(busy)
             } else if let msg = s.message, !msg.isEmpty, (s.alerts ?? []).isEmpty {
                 Text(msg).font(.callout).foregroundStyle(s.state == "failed" ? .red : .secondary)
