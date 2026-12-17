@@ -18,6 +18,7 @@ import ssl
 import struct
 import threading
 import time
+from pathlib import Path
 
 from .. import printer_errors
 from .base import AmsSlot, Driver, DriverError, PrintRequest, Status, Temp
@@ -217,6 +218,31 @@ class ImplicitFTPS(ftplib.FTP_TLS):
                     callback(buf)
         return self.voidresp()
 
+    def _read(self, cmd: str, out) -> None:
+        # As storbinary: no unwrap() on the data socket, which Bambu printers never answer.
+        self.voidcmd("TYPE I")
+        with self.transfercmd(cmd) as conn:
+            while buf := conn.recv(1024 * 1024):
+                out(buf)
+        self.voidresp()
+
+    def names(self, folder: str) -> list[str]:
+        """The names of the files in a folder."""
+        data = bytearray()
+        try:
+            self._read(f"NLST {folder}", data.extend)
+        except ftplib.error_perm:
+            return []
+        return [line.strip().rsplit("/", 1)[-1] for line in data.decode(errors="replace").splitlines() if line.strip()]
+
+    def download(self, path: str, dest: Path) -> None:
+        with open(dest, "wb") as fp:
+            self._read(f"RETR {path}", fp.write)
+
+
+# The biggest print file fetched from a printer.
+MAX_FETCH_BYTES = 2 * 1024**3
+
 
 class BambuDriver(Driver):
     kind = "bambu"
@@ -339,6 +365,51 @@ class BambuDriver(Driver):
             raise DriverError(f"Printer refused the upload: {e}. Is there an SD card in the printer?")
         except (OSError, ftplib.Error) as e:
             raise DriverError(f"Upload to the printer failed: {e}")
+
+    def fetch_current_file(self, dest_dir: Path) -> Path | None:
+        """The printer keeps a print sent from a slicer or Bambu Handy on its SD card, in the
+        top folder or in /cache. Find it by the name the printer reports and copy it."""
+        with self._lock:
+            p = dict(self._state.get("print") or {})
+        task = str(p.get("subtask_name") or "").strip()
+        gfile = str(p.get("gcode_file") or "").strip()
+        wanted = []
+        if gfile.lower().endswith(".3mf"):
+            wanted.append(gfile.rsplit("/", 1)[-1])
+        if task:
+            wanted += [f"{task}.gcode.3mf", f"{task}.3mf"]
+        if not wanted:
+            return None
+        ftp = ImplicitFTPS(context=_insecure_context(), timeout=60)
+        try:
+            ftp.connect(self.config.host, FTP_PORT)
+            ftp.login("bblp", self.config.secret)
+            ftp.prot_p()
+            for folder in ("/", "/cache"):
+                names = set(ftp.names(folder))
+                name = next((n for n in wanted if n in names), None)
+                if name is None:
+                    continue
+                path = f"{folder.rstrip('/')}/{name}"
+                try:
+                    size = ftp.size(path) or 0
+                except ftplib.Error:
+                    size = 0
+                if size > MAX_FETCH_BYTES:
+                    log.info("not fetching %s from printer %s: %d bytes", path, self.config.id, size)
+                    return None
+                dest = Path(dest_dir) / name
+                ftp.download(path, dest)
+                return dest
+            log.info("printer %s has no file named %s", self.config.id, " or ".join(wanted))
+            return None
+        except (OSError, ftplib.Error) as e:
+            raise DriverError(f"Couldn't fetch the print file from the printer: {e}")
+        finally:
+            try:
+                ftp.quit()
+            except Exception:
+                ftp.close()
 
     def pause(self) -> None:
         self._publish({"print": {"sequence_id": "0", "command": "pause", "param": ""}})

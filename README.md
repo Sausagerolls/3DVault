@@ -47,6 +47,12 @@ A USB webcam plugged into the NAS can watch a printer. Pass it to the container 
 under Network cameras: the server's USB cameras are listed there. Webcams that send MJPEG work
 best; ones that only send raw YUYV are converted on the server, which costs more CPU.
 
+### OrcaSlicer plugin
+
+`slicer/orca/3dvault.py` is a plugin for OrcaSlicer 2.5 and later. After each slice it shows the
+filament the plate needs beside the spools loaded in your printers, and warns when one is short.
+See [slicer/orca/README.md](slicer/orca/README.md).
+
 ### Remote access (Tailscale)
 
 3DVault announces itself on the local network (mDNS, as `_3dvault._tcp`), so Home Assistant's 3DVault integration finds it. This needs host networking (`--net=host`); set `VAULT_MDNS=false` to turn it off.

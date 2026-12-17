@@ -4,8 +4,12 @@ The G-code of one plate is parsed once into arrays and cached in the data folder
 then ask for one layer at a time as polylines grouped by feature (walls, infill, support...).
 """
 
+import io
 import re
 import zipfile
+from array import array
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -35,31 +39,42 @@ def _cache_path(file_id: int, plate: int) -> Path:
     return d / f"{file_id}_{plate}.npz"
 
 
-def read_gcode(path: Path, plate: int) -> str:
+@contextmanager
+def gcode_lines(path: Path, plate: int) -> Iterator[Iterable[str]]:
+    """The G-code's lines, read as they're needed. Long prints run to a gigabyte of G-code,
+    far too much to hold in memory at once."""
     if path.suffix.lower() == ".3mf":
-        with zipfile.ZipFile(path) as z:
-            return z.read(f"Metadata/plate_{plate}.gcode").decode(errors="replace")
-    return path.read_text(errors="replace")
+        with zipfile.ZipFile(path) as z, z.open(f"Metadata/plate_{plate}.gcode") as raw:
+            yield io.TextIOWrapper(raw, encoding="utf-8", errors="replace")
+    else:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            yield f
 
 
-def parse(text: str) -> dict:
+def _lines(text: str | Iterable[str]) -> Iterable[str]:
+    return text.splitlines() if isinstance(text, str) else (line.rstrip("\r\n") for line in text)
+
+
+def parse(text: str | Iterable[str]) -> dict:
     z_list: list[float] = []
     offsets: list[int] = []
-    segs: list[tuple[float, float, float, float]] = []
-    feats: list[int] = []
+    # Flat typed arrays: a list of tuples takes over 100 bytes a segment, and long prints have
+    # tens of millions.
+    segs = array("f")
+    feats = array("B")
     x = y = 0.0
     e_abs = 0.0
     relative_e = True
     feature = 8
     started = False
-    for line in text.splitlines():
+    for line in _lines(text):
         if not line:
             continue
         c = line[0]
         if c == ";":
             if line.startswith("; CHANGE_LAYER") or line.startswith(";LAYER_CHANGE"):
                 started = True
-                offsets.append(len(segs))
+                offsets.append(len(feats))
                 z_list.append(z_list[-1] if z_list else 0.0)
             elif line.startswith("; Z_HEIGHT:") or line.startswith(";Z:"):
                 if z_list:
@@ -99,33 +114,47 @@ def parse(text: str) -> dict:
                     extrude = ev > e_abs
                     e_abs = ev
         if started and extrude and (nx != x or ny != y):
-            segs.append((x, y, nx, ny))
+            segs.extend((x, y, nx, ny))
             feats.append(feature)
         x, y = nx, ny
-    offsets.append(len(segs))
+    offsets.append(len(feats))
     return {
         "z": np.array(z_list, dtype=np.float32),
         "offsets": np.array(offsets, dtype=np.int64),
-        "segs": np.array(segs, dtype=np.float32).reshape(-1, 4),
-        "feats": np.array(feats, dtype=np.uint8),
+        "segs": np.frombuffer(segs, dtype=np.float32).reshape(-1, 4).copy(),
+        "feats": np.frombuffer(feats, dtype=np.uint8).copy(),
     }
 
 
-def extrusion_by_layer(text: str) -> list[float]:
+def extrusion_by_layer(text: str | Iterable[str]) -> list[float]:
     """Filament fed in by the end of each layer, in mm: item 0 is what's fed before the first
     layer (priming and purge lines), item n what's been fed once n layers are done, and the last
     item the whole print. Retractions are netted off, so this is filament used, not pushed."""
-    done: list[float] = []
-    total = 0.0
+    return extrusion_by_tool(text)["total"]
+
+
+def extrusion_by_tool(text: str | Iterable[str]) -> dict:
+    """As extrusion_by_layer, as "total", and the same for each filament (tool) on its own, as
+    "tools": {tool number: [mm by the end of each layer]}. Tool n is the slicer's filament n + 1.
+    G-code without tool changes counts everything as tool 0."""
+    snaps: list[dict[int, float]] = []
+    tools: dict[int, float] = {}
+    tool = 0
     e_abs = 0.0
     relative_e = False
-    for line in text.splitlines():
+    for line in _lines(text):
         if not line:
             continue
         c = line[0]
         if c == ";":
             if line.startswith("; CHANGE_LAYER") or line.startswith(";LAYER_CHANGE"):
-                done.append(total)
+                snaps.append(dict(tools))
+            continue
+        if c == "T":
+            t = line[1:].split(";", 1)[0].strip()
+            # T255 and T1000 and the like are unloads and other commands, not filaments.
+            if t.isdigit() and int(t) < 64:
+                tool = int(t)
             continue
         if c == "M":
             if line.startswith("M83"):
@@ -147,12 +176,15 @@ def extrusion_by_layer(text: str) -> list[float]:
             if k == "E":
                 ev = float(v)
                 if relative_e:
-                    total += ev
+                    fed = ev
                 else:
-                    total += ev - e_abs
-                    e_abs = ev
-    done.append(total)
-    return done
+                    fed, e_abs = ev - e_abs, ev
+                tools[tool] = tools.get(tool, 0.0) + fed
+    snaps.append(dict(tools))
+    used = sorted({t for snap in snaps for t in snap}) or [0]
+    by_tool = {t: [snap.get(t, 0.0) for snap in snaps] for t in used}
+    total = [sum(snap.values()) for snap in snaps]
+    return {"total": total, "tools": by_tool}
 
 
 def load(file_id: int, path: Path, plate: int) -> dict:
@@ -160,7 +192,8 @@ def load(file_id: int, path: Path, plate: int) -> dict:
     if cache.exists() and cache.stat().st_mtime >= path.stat().st_mtime:
         with np.load(cache) as data:
             return {k: data[k] for k in data.files}
-    parsed = parse(read_gcode(path, plate))
+    with gcode_lines(path, plate) as lines:
+        parsed = parse(lines)
     np.savez_compressed(cache, **parsed)
     return parsed
 

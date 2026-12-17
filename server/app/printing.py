@@ -262,6 +262,57 @@ class PrintManager:
         self._seen.add(job.id)
         log.info("recorded print %s started outside 3DVault on printer %s as job %s", name, machine.id, job.id)
         notify.job_event(job, "started")
+        if f is None:
+            # Its file gives the filament it uses: fetch it from the printer, in the background
+            # as a long print's file can take minutes to copy.
+            threading.Thread(target=self._fetch_external, args=(machine.id, job.id), daemon=True).start()
+
+    def _fetch_external(self, machine_id: int, job_id: int) -> None:
+        """Copy the file of a print started outside 3DVault from the printer into Print Uploads,
+        and attach it to the job, so the job's filament, picture and layers are known."""
+        import tempfile
+
+        from .api_print import _file_print_info
+        from .api_printhost import _store
+        from .config import settings
+        from .models import User
+
+        try:
+            driver = self.driver(machine_id)
+            tmp_dir = Path(tempfile.mkdtemp(dir=settings.staging_dir))
+            try:
+                path = driver.fetch_current_file(tmp_dir)
+                if path is None:
+                    return
+                with session_scope() as db:
+                    job = db.get(PrintJob, job_id)
+                    if job is None or job.file_id is not None:
+                        return
+                    user = job.user or db.query(User).filter(User.role == "admin").order_by(User.id).first()
+                    if user is None:
+                        return
+                    name = path.name
+                    stem = name[: -len(".gcode.3mf")] if name.lower().endswith(".gcode.3mf") else Path(name).stem
+                    f = _store(db, path, name, stem, user)
+                    plates = _file_print_info(db, f).get("plates") or []
+                    job.file_id, job.model_id, job.file_name = f.id, f.model_id, f.rel_path
+                    if plates:
+                        job.plate = plates[0]["index"]
+                    mapping = _guess_ams_mapping(plates[0] if plates else {}, self.status(machine_id))
+                    if mapping:
+                        job.options = {**(job.options or {}), "ams_mapping": mapping}
+                    machine = db.get(Machine, machine_id)
+                    if machine is not None and job.state in ("finished", "failed", "cancelled") and not job.filament_g:
+                        # It ended before the file arrived: count its filament now.
+                        job.options = {k: v for k, v in (job.options or {}).items() if not k.startswith("spool_from")}
+                        spools.use_filament(db, machine, job, job.state)
+                    log.info("fetched %s from printer %s for job %s", name, machine_id, job_id)
+            finally:
+                import shutil
+
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+        except Exception as e:
+            log.warning("couldn't fetch the file of job %s from printer %s: %s", job_id, machine_id, e)
 
     def end_job(self, db, job: PrintJob, outcome: str, error: str = "") -> None:
         job.state, job.finished_at, job.error = outcome, utcnow(), error
@@ -366,6 +417,27 @@ def _reason(s: Status) -> str:
             if a.get("severity") == severity:
                 return a["text"] or f"Printer code {a['code']}."
     return s.message
+
+
+def _guess_ams_mapping(plate: dict, status: Status) -> list[int]:
+    """For a print started outside 3DVault, which AMS slot each of its filaments probably came
+    from: the one slot loaded with the same material and colour. -1 where that isn't clear."""
+    trays = [a for a in status.ams if a.type]
+    if not trays:
+        return []
+    mapping: list[int] = []
+    for fil in sorted(plate.get("filaments") or [], key=lambda x: int(x.get("id") or 0)):
+        k = int(fil.get("id") or 0)
+        if k < 1:
+            continue
+        while len(mapping) < k:
+            mapping.append(-1)
+        colour = str(fil.get("color") or "").lstrip("#").upper()[:6]
+        kind = spools.base_material(str(fil.get("type") or ""))
+        same = [a for a in trays if spools.base_material(a.type) == kind and a.color.lstrip("#").upper()[:6] == colour]
+        if len(same) == 1:
+            mapping[k - 1] = same[0].unit * 4 + same[0].slot
+    return mapping if any(t >= 0 for t in mapping) else []
 
 
 def _display_name(file_name: str) -> str:

@@ -12,12 +12,14 @@ sent with an AMS mapping takes each filament's share, as the slicer worked it ou
 in the slot that filament was mapped to. A "slot" below is an AMS tray index (unit * 4 + slot),
 or None for the printer's own holder.
 
-Prints started outside 3DVault aren't counted, since their files aren't here: weigh the spool
-and correct what's left now and then.
+Prints started outside 3DVault are counted once their file has been fetched from the printer
+(see printing.PrintManager._fetch_external), where the printer allows it.
 """
 
+import logging
 import math
 import re
+import threading
 import time
 import zipfile
 
@@ -26,6 +28,8 @@ from sqlalchemy.orm import Session, object_session
 
 from .formats import parse_duration
 from .models import File, Machine, PrintJob, Setting, SlotSpool, Spool, SpoolUse, utcnow
+
+log = logging.getLogger("vault.spools")
 
 DIAMETERS = (1.75, 2.85)
 # Grams per cubic centimetre, for G-code that only gives the filament length.
@@ -307,45 +311,96 @@ def _part_grams(job: PrintJob, slot: int | None, diameter: float = 1.75) -> floa
 ACTIVE_STATES = ("uploading", "printing", "paused")
 
 
-def _layer_profile(job: PrintJob) -> list[float] | None:
-    """Filament fed by the end of each layer of the job's G-code (see
-    toolpaths.extrusion_by_layer), cached beside the toolpath previews."""
+_PROFILE_LOCK = threading.Lock()
+_PROFILE_RUN = threading.Lock()
+_PROFILING: set = set()
+
+
+def _layer_profile(job: PrintJob) -> dict | None:
+    """Filament fed by the end of each layer of the job's G-code, in all and per filament (see
+    toolpaths.extrusion_by_tool), cached beside the toolpath previews. Reading a long print's
+    G-code takes a while, so it's worked out in the background, and until then this is None."""
     import json
 
     from .config import settings
     from .library import file_path
-    from .toolpaths import extrusion_by_layer, read_gcode
 
     f = _file(job)
     if f is None:
         return None
     path = file_path(f)
-    cache_dir = settings.cache_dir / "toolpaths"
-    cache = cache_dir / f"{f.id}_{job.plate}.filament.json"
+    cache = settings.cache_dir / "toolpaths" / f"{f.id}_{job.plate}.filament2.json"
     try:
         if cache.exists() and cache.stat().st_mtime >= path.stat().st_mtime:
-            return json.loads(cache.read_text())
-        profile = extrusion_by_layer(read_gcode(path, job.plate))
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps([round(x, 2) for x in profile]))
-        return profile
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            data = json.loads(cache.read_text())
+            data["tools"] = {int(k): v for k, v in data.get("tools", {}).items()}
+            return data
+    except (OSError, ValueError):
+        pass
+    with _PROFILE_LOCK:
+        if cache not in _PROFILING:
+            _PROFILING.add(cache)
+            threading.Thread(target=_build_profile, args=(path, job.plate, cache), daemon=True).start()
+    return None
+
+
+def _build_profile(path, plate: int, cache) -> None:
+    import json
+
+    from .toolpaths import extrusion_by_tool, gcode_lines
+
+    try:
+        # One at a time, so two long prints starting together don't both hold the CPU.
+        with _PROFILE_RUN:
+            with gcode_lines(path, plate) as lines:
+                data = extrusion_by_tool(lines)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps({
+            "total": [round(x, 2) for x in data["total"]],
+            "tools": {str(t): [round(x, 2) for x in v] for t, v in data["tools"].items()},
+        }))
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as e:
+        log.warning("couldn't read the G-code of %s plate %s: %s", path, plate, e)
+    finally:
+        with _PROFILE_LOCK:
+            _PROFILING.discard(cache)
+
+
+# Every slot, as against the printer's own holder (None).
+ALL_SLOTS = "all"
+
+
+def _slot_tools(job: PrintJob, slot) -> list[int] | None:
+    """The G-code tools (filament number - 1) a slot feeds, or None for all of them."""
+    if slot == ALL_SLOTS:
         return None
+    mapping = (job.options or {}).get("ams_mapping") or []
+    if not any(isinstance(t, int) and t >= 0 for t in mapping):
+        return None
+    return [k for k, t in enumerate(mapping) if (t if isinstance(t, int) and t >= 0 else None) == slot]
 
 
-def used_share(job: PrintJob) -> tuple[float, str]:
+def used_share(job: PrintJob, slot=ALL_SLOTS) -> tuple[float, str]:
     """How much of the job's filament has been used so far, in percent, and how that was worked
     out: from the G-code, adding up each layer up to the one the printer is on, or from the
-    printer's progress when the layer or G-code isn't known."""
+    printer's progress when the layer or G-code isn't known. Given a slot, the share of the
+    filaments fed from that slot: in a multi-colour print one colour can be done long before
+    another."""
     layer = job.layer
     if layer is not None and layer >= 0:
         profile = _layer_profile(job)
-        if profile and profile[-1] > 0 and len(profile) > 1:
-            last = len(profile) - 1
-            done_before = profile[min(max(layer - 1, 0), last)]
-            done_after = profile[min(max(layer, 0), last)]
+        series = profile["total"] if profile else None
+        tools = _slot_tools(job, slot) if profile else None
+        if tools:
+            own = [profile["tools"][t] for t in tools if t in profile["tools"]]
+            if own and sum(v[-1] for v in own) > 0:
+                series = [sum(v[i] for v in own) for i in range(len(own[0]))]
+        if series and series[-1] > 0 and len(series) > 1:
+            last = len(series) - 1
+            done_before = series[min(max(layer - 1, 0), last)]
+            done_after = series[min(max(layer, 0), last)]
             # The printer is partway through its current layer: count half of it.
-            return min(max((done_before + done_after) / 2 / profile[-1] * 100, 0), 100), "layers"
+            return min(max((done_before + done_after) / 2 / series[-1] * 100, 0), 100), "layers"
     return min(max(job.progress or 0, 0), 100), "progress"
 
 
@@ -407,9 +462,9 @@ def change_spool(db: Session, machine: Machine, spool_id: int | None, slot: int 
             key = _from_key(slot)
             if current is None or not _counts(_loaded_time(db, machine, slot), active, slot):
                 # No spool's share was known before: the new one only gives what's left of the print.
-                active.options = {**(active.options or {}), key: used_share(active)[0]}
+                active.options = {**(active.options or {}), key: used_share(active, slot)[0]}
             else:
-                _take(db, active, slot, current, grams, used_share(active)[0])
+                _take(db, active, slot, current, grams, used_share(active, slot)[0])
     if slot is None:
         machine.spool_id = spool_id
         machine.spool_loaded_at = utcnow() if spool_id else None
@@ -450,7 +505,7 @@ def in_use(db: Session, spool: Spool) -> tuple[PrintJob | None, float]:
     if grams is None:
         return None, 0
     start = float((active.options or {}).get(_from_key(slot), 0) or 0)
-    upto = used_share(active)[0]
+    upto = used_share(active, slot)[0]
     if not grams or upto <= start:
         return active, 0
     return active, grams * (upto - start) / 100
@@ -462,7 +517,7 @@ def settle(db: Session, spool: Spool) -> None:
     active, grams = in_use(db, spool)
     if active is not None and grams > 0:
         machine, slot = position(db, spool)
-        _take(db, active, slot, spool, _part_grams(active, slot, spool.diameter), used_share(active)[0])
+        _take(db, active, slot, spool, _part_grams(active, slot, spool.diameter), used_share(active, slot)[0])
 
 
 def use_filament(db: Session, machine: Machine, job: PrintJob, outcome: str) -> None:
@@ -470,9 +525,9 @@ def use_filament(db: Session, machine: Machine, job: PrintJob, outcome: str) -> 
     part already taken from an earlier spool (see change_spool) isn't counted again."""
     if not job.started_at or outcome not in ("finished", "failed", "cancelled"):
         return
-    upto = 100 if outcome == "finished" else used_share(job)[0]
     main = loaded(db, machine)
     for slot, grams, _ in job_parts(job, main.diameter if main else 1.75):
+        upto = 100 if outcome == "finished" else used_share(job, slot)[0]
         spool = spool_at(db, machine, slot)
         if not _counts(_loaded_time(db, machine, slot), job, slot):
             # Loaded partway through before 3DVault noted how far the print had got: the share it

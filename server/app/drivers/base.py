@@ -117,3 +117,8 @@ class Driver:
     def snapshot(self) -> bytes | None:
         """One JPEG frame from the printer camera, or None when there is no camera."""
         return None
+
+    def fetch_current_file(self, dest_dir: Path) -> Path | None:
+        """Copy the file the printer is printing into dest_dir, for a print started outside
+        3DVault. None when the printer can't give it."""
+        return None

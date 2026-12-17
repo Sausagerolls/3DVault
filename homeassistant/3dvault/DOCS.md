@@ -60,6 +60,9 @@ The sidebar page goes through Home Assistant. The apps, slicers and printers con
 
 - In the apps, enter that address as the server.
 - To send prints from OrcaSlicer, use the print host address shown in 3DVault's settings.
+- The OrcaSlicer plugin (OrcaSlicer 2.5 and later, `3dvault.py` on the GitHub release) shows
+  the filament a sliced plate needs beside the spools loaded in your printers. Give it the same
+  address and the print host API key.
 
 The add-on uses the host network, so that 3DVault can find Bambu Lab printers and cameras on
 your network. Port 8000 must be free on the Home Assistant machine.

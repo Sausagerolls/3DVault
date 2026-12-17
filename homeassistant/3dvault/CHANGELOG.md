@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.9.9
+
+- Prints started outside 3DVault on a Bambu Lab printer (from OrcaSlicer, Bambu Studio or
+  Bambu Handy) now count their filament. 3DVault copies the print's file from the printer's SD
+  card into Print Uploads and takes the filament off the spools as for any other print. For a
+  printer with an AMS, each filament is matched to the one slot holding the same material and
+  colour.
+- A multi-colour print stopped partway takes each colour's real share off its spool, worked
+  out from the colour changes in the G-code. Before, every colour was charged the same share.
+- Fixed the server running out of memory and stopping when a long print started: working out
+  the filament a print had used read its whole G-code into memory at once, which for a
+  multi-day print is a gigabyte or more. G-code is now read a line at a time, in the background.
+- New OrcaSlicer plugin (OrcaSlicer 2.5 and later): after each slice it shows the filament the
+  plate needs beside the spools loaded in your printers, and warns when one is short. Download
+  `3dvault.py` from the GitHub release.
+
 ## 1.9.8
 
 - Files sliced for one plate of a multi-plate project showed plate 1's picture, so every plate
