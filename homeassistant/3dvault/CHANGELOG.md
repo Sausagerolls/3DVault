@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.0
+
+- Night mode: set night hours on a printer (Settings > Printers in the web app, or the printer
+  settings in the Mac, iPhone and iPad apps). In those hours a print runs at the slowest speed
+  (Silent on a Bambu Lab printer), and when they end it goes back to the speed it had. A print
+  started during the night is slowed too. Set a faster speed during the night and that print
+  stays at it. The printer card shows when night mode is slowing a print.
+
 ## 1.10.0
 
 - Print speed: while a Bambu Lab printer is printing, set its speed to Silent, Standard, Sport

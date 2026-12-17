@@ -45,6 +45,32 @@ class MachineIn(BaseModel):
     cycler_gcode: str | None = None
     cycler_cool_minutes: int | None = None
     cycler_plates: int | None = None
+    # Night mode. None keeps the stored value, so apps that don't know about it leave it alone.
+    night_mode: bool | None = None
+    night_start: str | None = None
+    night_end: str | None = None
+    # The time zone the hours are in, such as "Europe/London": the app's own.
+    night_tz: str | None = None
+
+
+def _set_night(m: Machine, body: MachineIn) -> None:
+    from . import nightmode
+
+    for key in ("night_start", "night_end"):
+        value = getattr(body, key)
+        if value is not None:
+            t = nightmode.parse_hhmm(value)
+            if t is None:
+                raise HTTPException(400, "Night mode times are hours and minutes, such as 22:00")
+            setattr(m, key, t.strftime("%H:%M"))
+    if body.night_tz is not None:
+        if body.night_tz and nightmode.zone(body.night_tz) is None:
+            raise HTTPException(400, f"Unknown time zone {body.night_tz}")
+        m.night_tz = body.night_tz
+    if body.night_mode is not None:
+        m.night_mode = body.night_mode
+    if m.night_mode and m.night_start == m.night_end:
+        raise HTTPException(400, "Night mode needs different start and end times")
 
 
 def _set_cycler(m: Machine, body: MachineIn) -> None:
@@ -102,6 +128,12 @@ def _machine_out(db: Session, m: Machine) -> dict:
         "cycler_plates": m.cycler_plates,
         "cycler_left": m.cycler_left,
         "swap_pending": m.swap_pending,
+        "night_mode": m.night_mode,
+        "night_start": m.night_start,
+        "night_end": m.night_end,
+        "night_tz": m.night_tz,
+        # Night mode is slowing the print down now.
+        "night_now": m.night_job is not None,
         "has_camera": bool(driver and driver.has_camera),
         "cameras": machine_cameras(db, m.id),
         "formats": sorted(driver.formats) if driver else [],
@@ -195,6 +227,7 @@ def create_machine(body: MachineIn, db: Session = Depends(get_db), admin: User =
         installed_filament=body.installed_filament.strip(), installed_colour=_colour(body.installed_colour),
     )
     _set_cycler(m, body)
+    _set_night(m, body)
     db.add(m)
     db.commit()
     manager.wake()
@@ -211,6 +244,7 @@ def patch_machine(machine_id: int, body: MachineIn, db: Session = Depends(get_db
     if body.secret is not None:
         m.secret = seal(body.secret)
     _set_cycler(m, body)
+    _set_night(m, body)
     db.commit()
     manager.wake()
     return _machine_out(db, m)

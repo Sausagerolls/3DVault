@@ -311,6 +311,10 @@ type MachineForm = {
   cycler_gcode?: string;
   cycler_cool_minutes?: number;
   cycler_plates?: number;
+  night_mode?: boolean;
+  night_start?: string;
+  night_end?: string;
+  night_tz?: string;
 };
 
 const EMPTY_MACHINE: MachineForm = { name: "", kind: "", host: "", serial: "", secret: "", printer_id: null, enabled: true, slicer_printer: "", installed_filament: "", installed_colour: "" };
@@ -431,7 +435,8 @@ function Machines() {
   const save = async () => {
     if (!form) return;
     // An empty secret on an existing printer keeps the stored one.
-    const body = { ...form, secret: form.id && !form.secret ? null : form.secret };
+    // Night hours are in this browser's time zone.
+    const body = { ...form, secret: form.id && !form.secret ? null : form.secret, night_tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
     const ok = await run(() => api(form.id ? `/machines/${form.id}` : "/machines", { method: form.id ? "PATCH" : "POST", json: body }), "Printer saved");
     if (ok) {
       setForm(null);
@@ -561,6 +566,7 @@ function Machines() {
             </select>
           </label>
           <PlateCyclerSettings form={form} onChange={(patch) => setForm({ ...form, ...patch })} />
+          <NightModeSettings form={form} onChange={(patch) => setForm({ ...form, ...patch })} />
           <label className="row" style={{ gap: 6 }}>
             <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> Enabled
           </label>
@@ -581,6 +587,35 @@ function Machines() {
 /* ---------------------------------------------------------------- plate cycler */
 
 type PlateCycler = { id: string; label: string; gcode: string };
+
+/** Slow prints to the quietest speed during set hours, then put them back. */
+function NightModeSettings({ form, onChange }: { form: MachineForm; onChange: (patch: Partial<MachineForm>) => void }) {
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <label className="row" style={{ gap: 6 }}>
+        <input type="checkbox" checked={!!form.night_mode} onChange={(e) => onChange({ night_mode: e.target.checked })} /> Night mode
+      </label>
+      {form.night_mode && (
+        <>
+          <div className="row" style={{ gap: 8 }}>
+            <label className="col" style={{ gap: 2 }}>
+              From
+              <input type="time" value={form.night_start || "22:00"} onChange={(e) => onChange({ night_start: e.target.value })} />
+            </label>
+            <label className="col" style={{ gap: 2 }}>
+              Until
+              <input type="time" value={form.night_end || "07:00"} onChange={(e) => onChange({ night_end: e.target.value })} />
+            </label>
+          </div>
+          <p className="dim" style={{ margin: 0, fontSize: 12 }}>
+            Prints run at the slowest speed (Silent) in these hours, then go back to the speed they had. Set a faster speed
+            during the night and that print stays at it. Only for printers with speed levels, such as Bambu Lab.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** Swap the plate at the end of each print, so the queue carries on without anyone clearing the bed. */
 function PlateCyclerSettings({ form, onChange }: { form: MachineForm; onChange: (patch: Partial<MachineForm>) => void }) {

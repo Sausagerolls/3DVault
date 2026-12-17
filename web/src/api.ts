@@ -139,6 +139,12 @@ export type Machine = {
   cycler_plates?: number;
   cycler_left?: number;
   swap_pending?: boolean;
+  night_mode?: boolean;
+  night_start?: string;
+  night_end?: string;
+  night_tz?: string;
+  /** Night mode is slowing the print down now. */
+  night_now?: boolean;
   has_camera: boolean;
   /** Network cameras added to the printer. Older servers leave it out. */
   cameras?: MachineCamera[];

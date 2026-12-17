@@ -357,6 +357,15 @@ class Machine(Base):
     # Turn the printer's power switches off once the current print ends, even with prints
     # waiting in the queue, which then wait until it's back on. Cleared once it's off.
     power_off_after: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Night mode (see nightmode.py): between night_start and night_end ("HH:MM", in the time
+    # zone night_tz) a print runs at the slowest speed, and goes back to its own speed after.
+    night_mode: Mapped[bool] = mapped_column(Boolean, default=False)
+    night_start: Mapped[str] = mapped_column(String(5), default="22:00")
+    night_end: Mapped[str] = mapped_column(String(5), default="07:00")
+    night_tz: Mapped[str] = mapped_column(String(64), default="")
+    # The job night mode slowed down, and the speed it had before.
+    night_job: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    night_restore: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The spool loaded on the printer. Each print 3DVault runs takes its filament off it.
     spool_id: Mapped[int | None] = mapped_column(ForeignKey("spools.id", ondelete="SET NULL"), nullable=True)
     spool_loaded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

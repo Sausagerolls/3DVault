@@ -381,6 +381,18 @@ struct MachineEditor: View {
             }
 
             Section {
+                Toggle("Night mode", isOn: $draft.nightMode)
+                if draft.nightMode {
+                    DatePicker("From", selection: hhmm($draft.nightStart), displayedComponents: .hourAndMinute)
+                    DatePicker("Until", selection: hhmm($draft.nightEnd), displayedComponents: .hourAndMinute)
+                }
+            } header: {
+                Text("Night Mode")
+            } footer: {
+                Text("Prints run at the slowest speed (Silent) in these hours, then go back to the speed they had. Set a faster speed during the night and that print stays at it. For printers with speed levels, such as Bambu Lab.")
+            }
+
+            Section {
                 if draft.id == nil {
                     Text("Save the printer to add network cameras to it.").foregroundStyle(.secondary)
                 } else {
@@ -644,4 +656,19 @@ struct CameraEditor: View {
             }
         }
     }
+}
+
+/// An "HH:MM" string as a time of day today, for a DatePicker.
+private func hhmm(_ text: Binding<String>) -> Binding<Date> {
+    Binding(
+        get: {
+            let parts = text.wrappedValue.split(separator: ":").compactMap { Int($0) }
+            let h = parts.first ?? 0, m = parts.count > 1 ? parts[1] : 0
+            return Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: .now) ?? .now
+        },
+        set: { date in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+            text.wrappedValue = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+        }
+    )
 }

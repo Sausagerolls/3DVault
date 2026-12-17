@@ -1038,6 +1038,8 @@ function SpeedPicker({ m }: { m: Machine }) {
     }
   };
   return (
+    <>
+    {m.night_now && <span className="dim" style={{ fontSize: 12 }} title={`Night mode until ${m.night_end}`}>🌙 Night mode until {m.night_end}</span>}
     <select
       className="small"
       value={m.status.speed}
@@ -1050,6 +1052,7 @@ function SpeedPicker({ m }: { m: Machine }) {
         <option key={v} value={v}>Speed: {label}</option>
       ))}
     </select>
+    </>
   );
 }
 

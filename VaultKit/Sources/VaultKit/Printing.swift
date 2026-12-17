@@ -83,6 +83,14 @@ public struct Machine: Codable, Hashable, Identifiable, Sendable {
     public let cyclerLeft: Int?
     /// A print finished, and the cycler swaps the plate before the next one.
     public let swapPending: Bool?
+    /// Night mode: prints run at the slowest speed between these hours ("HH:MM", in nightTz).
+    /// Older servers leave them out.
+    public let nightMode: Bool?
+    public let nightStart: String?
+    public let nightEnd: String?
+    public let nightTz: String?
+    /// Night mode is slowing the print down now.
+    public let nightNow: Bool?
     public let enabled: Bool
     public let needsClear: Bool
     public let hasCamera: Bool
@@ -311,6 +319,9 @@ public struct MachineDraft: Hashable, Identifiable, Sendable {
     public var cyclerGcode = ""
     public var cyclerCoolMinutes = 0
     public var cyclerPlates = 0
+    public var nightMode = false
+    public var nightStart = "22:00"
+    public var nightEnd = "07:00"
 
     public init(kind: String) {
         self.kind = kind
@@ -339,6 +350,9 @@ public struct MachineDraft: Hashable, Identifiable, Sendable {
         cyclerGcode = m.cyclerGcode ?? ""
         cyclerCoolMinutes = m.cyclerCoolMinutes ?? 0
         cyclerPlates = m.cyclerPlates ?? 0
+        nightMode = m.nightMode ?? false
+        nightStart = m.nightStart ?? "22:00"
+        nightEnd = m.nightEnd ?? "07:00"
     }
 
     var json: [String: JSONValue] {
@@ -350,6 +364,9 @@ public struct MachineDraft: Hashable, Identifiable, Sendable {
             "installed_filament": .string(installedFilament), "installed_colour": .string(installedColour),
             "plate_cycler": .bool(plateCycler), "cycler_gcode": .string(cyclerGcode),
             "cycler_cool_minutes": .number(Double(cyclerCoolMinutes)), "cycler_plates": .number(Double(cyclerPlates)),
+            // Night hours are in this device's time zone.
+            "night_mode": .bool(nightMode), "night_start": .string(nightStart), "night_end": .string(nightEnd),
+            "night_tz": .string(TimeZone.current.identifier),
         ]
     }
 }

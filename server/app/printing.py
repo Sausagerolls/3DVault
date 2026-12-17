@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import homeassistant, notify, platecycler, spools, storage
+from . import homeassistant, nightmode, notify, platecycler, spools, storage
 from .db import session_scope
 from .drivers import DRIVERS, Driver, DriverError, MachineConfig, PrintRequest, Status
 from .library import file_path
@@ -148,6 +148,17 @@ class PrintManager:
             for m in db.query(Machine).filter(Machine.enabled.is_(True)):
                 if m.id in drivers:
                     self._reconcile(db, m, self.status(m.id))
+                    if m.night_mode or m.night_job is not None:
+                        running = (
+                            db.query(PrintJob)
+                            .filter(PrintJob.machine_id == m.id, PrintJob.state.in_(("printing", "paused")))
+                            .order_by(PrintJob.id)
+                            .first()
+                        )
+                        try:
+                            nightmode.apply(m, self.status(m.id), running, drivers[m.id])
+                        except Exception:
+                            log.exception("night mode failed on printer %s", m.id)
         with session_scope() as db:
             homeassistant.run_auto_off(db, self._nozzle)
 

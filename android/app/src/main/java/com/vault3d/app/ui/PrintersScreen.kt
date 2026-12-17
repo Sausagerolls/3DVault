@@ -324,6 +324,14 @@ private fun PrinterCard(vault: Vault, m: Machine, onAsk: (Ask) -> Unit, act: (su
                         onClick = { onAsk(Ask("Stop this print?", "It can't be resumed.", "Stop", true) { vault.call { it.control(m.id, "cancel") } }) },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) { Text("Stop") }
+                    if (m.nightNow == true) {
+                        Text(
+                            "🌙 Night mode until ${m.nightEnd ?: ""}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        )
+                    }
                     s.speed?.let { speed ->
                         var open by remember { mutableStateOf(false) }
                         Box {

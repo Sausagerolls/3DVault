@@ -224,6 +224,15 @@ private struct PrinterCard: View {
                     }
                     Button(role: .destructive) { confirmCancel = true } label: { Label("Stop", systemImage: "stop.fill") }
                         .buttonStyle(.bordered)
+                    if machine.nightNow == true {
+                        Label("Night mode until \(machine.nightEnd ?? "")", systemImage: "moon.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            #if os(iOS)
+                            .labelStyle(.iconOnly)
+                            #endif
+                            .help("Night mode slows this print until \(machine.nightEnd ?? "")")
+                    }
                     if let speed = s.speed {
                         Menu {
                             Picker("Print Speed", selection: Binding(get: { speed }, set: { setSpeed($0) })) {

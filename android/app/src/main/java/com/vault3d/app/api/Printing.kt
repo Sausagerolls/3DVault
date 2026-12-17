@@ -180,6 +180,9 @@ data class Machine(
     val switches: List<HomeSwitch>? = null,
     val powerOffAfter: Boolean? = null,
     val swapPending: Boolean? = null,
+    /** Night mode is slowing the print down now, until nightEnd ("HH:MM"). */
+    val nightNow: Boolean? = null,
+    val nightEnd: String? = null,
     val plateCycler: Boolean? = null,
     val cyclerLeft: Int? = null,
 ) {
