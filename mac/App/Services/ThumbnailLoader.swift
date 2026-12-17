@@ -23,9 +23,9 @@ final class ThumbnailLoader {
     var dir: URL {
         // "thumbs" held pictures taken from plate 1 of files sliced for another plate; the
         // server has since redone them, so they're fetched again into a new folder.
-        let d = root.appending(path: "thumbs2")
+        let d = root.appending(path: "thumbs3")
         if !FileManager.default.fileExists(atPath: d.path) {
-            try? FileManager.default.removeItem(at: root.appending(path: "thumbs"))
+            for old in ["thumbs", "thumbs2"] { try? FileManager.default.removeItem(at: root.appending(path: old)) }
         }
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d

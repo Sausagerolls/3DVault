@@ -234,7 +234,7 @@ public final class APIClient: Sendable {
         return s.map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" ? String($0) : "_" }.joined()
     }
 
-    public func thumbURL(_ fileId: Int) -> URL { url("files/\(fileId)/thumb", query: [.init(name: "v", value: "\(fileId).2")]) }
+    public func thumbURL(_ fileId: Int) -> URL { url("files/\(fileId)/thumb", query: [.init(name: "v", value: "\(fileId).3")]) }
     public func previewURL(_ fileId: Int, lod: Bool = false) -> URL {
         // v matches the server's LOD_VERSION so cached hover previews are refetched when it changes.
         url("files/\(fileId)/preview", query: lod ? [.init(name: "lod", value: "true"), .init(name: "v", value: "2")] : [])
