@@ -34,8 +34,30 @@ Optional: choose **3DVault filament check** under Process > Others > Slicing Pip
 (Advanced mode) in your process presets. G-code you export or send is then read as it's
 written, without asking.
 
+## Sharing presets between OrcaSlicers
+
+The 3DVault tab also shares your own presets (printers, processes and filaments; choose which
+in the plugin's settings) with every other OrcaSlicer that has the plugin and the same 3DVault.
+It needs 3DVault 1.12 or later.
+
+- Presets made or changed in this OrcaSlicer go to 3DVault, and ones changed in another come in
+  here. When the same preset changed in both, the later edit wins.
+- A preset deleted here is deleted in the other OrcaSlicers too, at their next share.
+- It shares when the tab opens and every 5 minutes while it's open (turn this off in the
+  settings), and when you press **Share Now**.
+- OrcaSlicer reads presets when it starts, so restart it to see presets brought in.
+- Before a preset is replaced or deleted, the plugin copies it into its own folder,
+  `orca_plugins/plugin_data/3dvault/preset_backups` in OrcaSlicer's data folder.
+- A printer preset includes its print host settings, API key included, so the other
+  OrcaSlicers can send prints to 3DVault too. They're kept in 3DVault's database.
+- Presets based on a system preset need that system preset in the other OrcaSlicer too, which
+  OrcaSlicer installs with each printer brand.
+
+When OrcaSlicer loads the plugin it asks for read and write access to its user presets folder:
+choose Yes.
+
 ## What it reads
 
 Only the statistics and settings OrcaSlicer writes at the start and end of the G-code:
-`filament used [g]`, `filament_type`, `filament_colour` and `filament_settings_id`. It sends
-nothing to 3DVault: it only reads the printers and their spools.
+`filament used [g]`, `filament_type`, `filament_colour` and `filament_settings_id`. From the
+G-code it sends nothing to 3DVault. Preset sharing sends the presets you chose to share.

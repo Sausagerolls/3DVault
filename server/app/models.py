@@ -446,3 +446,22 @@ class SliceTask(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
+
+
+class SlicerPreset(Base):
+    """An OrcaSlicer user preset (printer, process or filament), shared through 3DVault by the
+    OrcaSlicer plugin so every OrcaSlicer with the plugin has the same presets. A deleted preset
+    is kept as a tombstone, so other OrcaSlicers remove it too."""
+
+    __tablename__ = "slicer_presets"
+    __table_args__ = (UniqueConstraint("kind", "name", name="uq_slicer_preset"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))  # machine | process | filament
+    name: Mapped[str] = mapped_column(String(256))
+    content: Mapped[str] = mapped_column(Text, default="")  # the preset's JSON file
+    base_id: Mapped[str] = mapped_column(String(64), default="")  # from the preset's .info file
+    hash: Mapped[str] = mapped_column(String(64), default="")
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by: Mapped[str] = mapped_column(String(128), default="")

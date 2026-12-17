@@ -3,9 +3,9 @@
 # dependencies = []
 # [tool.orcaslicer.plugin]
 # name = "3DVault"
-# description = "Checks the filament a sliced plate needs against the spools loaded in your 3DVault printers."
+# description = "Checks the filament a sliced plate needs against the spools loaded in your 3DVault printers, and shares your printer, process and filament presets between OrcaSlicers through 3DVault."
 # author = "3DVault"
-# version = "1.2.0"
+# version = "1.3.0"
 # ///
 """3DVault plugin for OrcaSlicer 2.5 and later.
 
@@ -19,15 +19,23 @@ statistics at its start and end. When OrcaSlicer loads the plugin it asks once f
 read OrcaSlicer's temporary folder, where those files are. With "3DVault filament check" chosen under Process > Others >
 Slicing Pipeline Plugin, exported and uploaded G-code is read too, without asking.
 
+It also shares your own printer, process and filament presets between OrcaSlicers through
+3DVault: presets made or changed here go to 3DVault, and ones changed in another OrcaSlicer
+with the plugin come in here (OrcaSlicer shows them once it's restarted). The newer change
+wins. A preset replaced or removed here is first copied to the plugin's own folder.
+
 Set it up under Plugins > 3DVault > Settings: the 3DVault address (as in the print host
 settings, such as http://192.168.1.10:8000) and an API key. The print host API key you use to
 send prints from Orca to 3DVault works.
 """
 
+import hashlib
 import http.client
 import json
 import os
+import platform
 import re
+import shutil
 import tempfile
 import time
 from urllib.parse import urlsplit
@@ -249,9 +257,9 @@ class VaultError(Exception):
     pass
 
 
-def fetch_machines(base_url: str, api_key: str) -> list[dict]:
-    """The printers from 3DVault, with their spools. http.client, so Orca's permission prompt
-    names the host rather than every address."""
+def vault_request(base_url: str, api_key: str, method: str, path: str, body=None):
+    """One call to 3DVault's API. http.client, so OrcaSlicer's permission prompt names the host
+    rather than every address. Returns the decoded JSON, or None for an empty answer."""
     parts = urlsplit(base_url.strip() if "://" in base_url else "http://" + base_url.strip())
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise VaultError("Set the 3DVault address in the plugin settings, such as http://192.168.1.10:8000")
@@ -259,19 +267,248 @@ def fetch_machines(base_url: str, api_key: str) -> list[dict]:
     conn = conn_cls(parts.hostname, parts.port, timeout=TIMEOUT)
     # The address may include a path, such as Home Assistant's ingress or a reverse proxy.
     prefix = re.sub(r"/print-host/\d+/?$", "", parts.path.rstrip("/"))
+    headers = {"X-Api-Key": api_key, "Accept": "application/json"}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
     try:
-        conn.request("GET", f"{prefix}/api/v1/machines", headers={"X-Api-Key": api_key, "Accept": "application/json"})
+        conn.request(method, f"{prefix}/api/v1/{path}", body=data, headers=headers)
         r = conn.getresponse()
-        body = r.read()
+        raw = r.read()
     except OSError as e:
         raise VaultError(f"Couldn't reach 3DVault at {parts.hostname}: {e}") from e
     finally:
         conn.close()
     if r.status == 401:
         raise VaultError("3DVault didn't accept the API key. Use the print host API key from 3DVault.")
-    if r.status != 200:
+    if r.status == 404 and method == "GET" and path == "slicer-sync/presets":
+        raise VaultError("This 3DVault is too old to share presets. Update it to use preset sync.")
+    if r.status >= 300:
         raise VaultError(f"3DVault answered {r.status}")
-    return json.loads(body)
+    return json.loads(raw) if raw else None
+
+
+def fetch_machines(base_url: str, api_key: str) -> list[dict]:
+    """The printers from 3DVault, with their spools."""
+    return vault_request(base_url, api_key, "GET", "machines")
+
+
+# ------------------------------------------------------------------ sharing presets
+
+KINDS = ("machine", "process", "filament")
+KIND_LABELS = {"machine": "printer", "process": "process", "filament": "filament"}
+STATE_NAME = "preset_sync.json"
+
+
+def default_data_dir() -> str:
+    """OrcaSlicer's data folder where it usually is, for when the plugin API can't say."""
+    home = os.path.expanduser("~")
+    system = platform.system()
+    if system == "Darwin":
+        return os.path.join(home, "Library", "Application Support", "OrcaSlicer")
+    if system == "Windows":
+        return os.path.join(os.environ.get("APPDATA") or home, "OrcaSlicer")
+    return os.path.join(home, ".config", "OrcaSlicer")
+
+
+def preset_hash(content: dict) -> str:
+    """The same hash 3DVault keeps for a preset."""
+    return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def read_info(path: str) -> dict:
+    out = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    out[k.strip()] = v.strip()
+    except OSError:
+        pass
+    return out
+
+
+def user_folder(data: str, current_printer: str = "") -> str | None:
+    """The folder of the presets in use: user/<account id> when signed in to OrcaSlicer's cloud,
+    otherwise user/default. The one holding the printer preset in use wins."""
+    root = os.path.join(data, "user")
+    try:
+        folders = [os.path.join(root, n) for n in os.listdir(root) if os.path.isdir(os.path.join(root, n))]
+    except OSError:
+        return None
+    if not folders:
+        return None
+    if current_printer:
+        for f in folders:
+            if os.path.exists(os.path.join(f, "machine", current_printer + ".json")):
+                return f
+    def newest(f: str) -> float:
+        times = [os.path.getmtime(f)]
+        for kind in KINDS:
+            try:
+                times.append(os.path.getmtime(os.path.join(f, kind)))
+            except OSError:
+                pass
+        return max(times)
+    return max(folders, key=newest)
+
+
+def local_presets(folder: str, kinds) -> dict:
+    """{(kind, name): {...}} for each user preset file in the folder."""
+    out = {}
+    for kind in kinds:
+        d = os.path.join(folder, kind)
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            if not n.endswith(".json") or n.startswith("."):
+                continue
+            path = os.path.join(d, n)
+            try:
+                with open(path, encoding="utf-8") as f:
+                    content = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if not isinstance(content, dict):
+                continue
+            name = n[:-5]
+            out[(kind, name)] = {
+                "content": content,
+                "hash": preset_hash(content),
+                "mtime": os.path.getmtime(path),
+                "base_id": read_info(os.path.join(d, name + ".info")).get("base_id", ""),
+                "path": path,
+            }
+    return out
+
+
+def _safe_name(name: str) -> bool:
+    return bool(name) and not name.startswith(".") and not any(c in name for c in "/\\\0") and ".." not in name
+
+
+def _keep_copy(path: str, store: str, why: str) -> None:
+    """Copy a preset file into the plugin's folder before it is replaced or removed."""
+    dest = os.path.join(store, "preset_backups", why, time.strftime("%Y%m%d-%H%M%S"))
+    os.makedirs(dest, exist_ok=True)
+    for p in (path, path[:-5] + ".info"):
+        if os.path.exists(p):
+            shutil.copy2(p, dest)
+
+
+def write_preset(folder: str, kind: str, name: str, content: dict, base_id: str, store: str) -> None:
+    d = os.path.join(folder, kind)
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, name + ".json")
+    if os.path.exists(path):
+        _keep_copy(path, store, "replaced")
+    tmp = path + ".3dvault-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(content, f, indent=4)
+    os.replace(tmp, path)
+    info = os.path.join(d, name + ".info")
+    if not os.path.exists(info):
+        account = os.path.basename(folder)
+        with open(info, "w", encoding="utf-8") as f:
+            f.write("sync_info = \n")
+            f.write(f"user_id = {'' if account == 'default' else account}\n")
+            f.write("setting_id = \n")
+            f.write(f"base_id = {base_id}\n")
+            f.write(f"updated_time = {int(time.time())}\n")
+
+
+def remove_preset(path: str, store: str) -> None:
+    _keep_copy(path, store, "removed")
+    for p in (path, path[:-5] + ".info"):
+        if os.path.exists(p):
+            os.remove(p)
+
+
+def sync_presets(base_url: str, api_key: str, folder: str, kinds, store: str, source: str = "") -> dict:
+    """Send presets changed here to 3DVault and bring in ones changed elsewhere.
+
+    The plugin remembers each preset's hash at the last sync, so it can tell which side changed.
+    When both did, the newer change wins."""
+    state_path = os.path.join(store, STATE_NAME)
+    try:
+        with open(state_path, encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        state = {}
+    folder_key = os.path.basename(folder)
+    last_all = state.setdefault(folder_key, {})
+    local = local_presets(folder, kinds)
+    remote = {(p["kind"], p["name"]): p for p in vault_request(base_url, api_key, "GET", "slicer-sync/presets") or [] if p.get("kind") in kinds}
+    done = {"sent": [], "received": [], "removed": [], "removed_remote": []}
+
+    def push(key, L):
+        kind, name = key
+        vault_request(base_url, api_key, "PUT", f"slicer-sync/presets/{kind}/{_quote(name)}",
+                      {"content": L["content"], "base_id": L["base_id"], "source": source, "edited_at": L["mtime"]})
+        last_all[f"{kind}/{name}"] = L["hash"]
+        done["sent"].append(key)
+
+    def pull(key):
+        kind, name = key
+        if not _safe_name(name):
+            return
+        got = vault_request(base_url, api_key, "GET", f"slicer-sync/presets/{kind}/{_quote(name)}")
+        if not got or got.get("deleted") or not isinstance(got.get("content"), dict):
+            return
+        write_preset(folder, kind, name, got["content"], got.get("base_id") or "", store)
+        last_all[f"{kind}/{name}"] = preset_hash(got["content"])
+        done["received"].append(key)
+
+    for key in sorted(set(local) | set(remote)):
+        kind, name = key
+        L, R = local.get(key), remote.get(key)
+        last = last_all.get(f"{kind}/{name}")
+        if L and not R:
+            push(key, L)
+        elif R and not L:
+            if R.get("deleted"):
+                last_all.pop(f"{kind}/{name}", None)
+            elif last is not None and last == R.get("hash"):
+                # Deleted here since the last sync, and not changed elsewhere since.
+                vault_request(base_url, api_key, "DELETE", f"slicer-sync/presets/{kind}/{_quote(name)}" + (f"?source={_quote(source)}" if source else ""))
+                last_all.pop(f"{kind}/{name}", None)
+                done["removed_remote"].append(key)
+            else:
+                pull(key)
+        else:
+            if R.get("deleted"):
+                if last is not None and last == L["hash"]:
+                    remove_preset(L["path"], store)
+                    last_all.pop(f"{kind}/{name}", None)
+                    done["removed"].append(key)
+                else:
+                    push(key, L)  # changed here after it was removed elsewhere: keep it
+            elif L["hash"] == R.get("hash"):
+                last_all[f"{kind}/{name}"] = L["hash"]
+            else:
+                local_changed = L["hash"] != last
+                remote_changed = R.get("hash") != last
+                if local_changed and not remote_changed:
+                    push(key, L)
+                elif remote_changed and not local_changed:
+                    pull(key)
+                elif L["mtime"] >= float(R.get("updated_at") or 0):
+                    push(key, L)
+                else:
+                    pull(key)
+
+    os.makedirs(store, exist_ok=True)
+    with open(state_path, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    return done
+
+
+def _quote(text: str) -> str:
+    from urllib.parse import quote
+    return quote(text, safe="")
 
 
 # ------------------------------------------------------------------ the plugin
@@ -298,10 +535,19 @@ def _settings(cap) -> dict:
         cfg = json.loads(cap.get_config() or "{}")
     except ValueError:
         cfg = {}
-    return {"url": str(cfg.get("url") or "").strip(), "api_key": str(cfg.get("api_key") or "").strip()}
+    kinds = cfg.get("sync_kinds")
+    if not isinstance(kinds, list):
+        kinds = list(KINDS)
+    return {
+        "url": str(cfg.get("url") or "").strip(),
+        "api_key": str(cfg.get("api_key") or "").strip(),
+        "sync_kinds": [k for k in kinds if k in KINDS],
+        "auto_sync": cfg.get("auto_sync", True) is not False,
+    }
 
 
-DEFAULTS = {"url": "", "api_key": ""}
+DEFAULTS = {"url": "", "api_key": "", "sync_kinds": list(KINDS), "auto_sync": True}
+SYNC_EVERY = 300
 
 SETTINGS_UI = """<!doctype html><html><head><meta charset="utf-8"><style>
 body{font:13px -apple-system,system-ui,sans-serif;color:var(--orca-text,#222);background:var(--orca-bg,#fff);padding:14px}
@@ -311,6 +557,11 @@ p{color:var(--orca-text-secondary,#666)}button{margin-top:14px;padding:6px 14px}
 <label>3DVault address</label><input id="url" placeholder="http://192.168.1.10:8000">
 <label>API key</label><input id="key" type="password" placeholder="The print host API key from 3DVault">
 <p>The print host API key you send prints to 3DVault with works here.</p>
+<label>Share these presets with other OrcaSlicers through 3DVault</label>
+<div><label style="display:inline;margin-right:12px"><input type="checkbox" id="k_machine" style="width:auto"> Printers</label>
+<label style="display:inline;margin-right:12px"><input type="checkbox" id="k_process" style="width:auto"> Processes</label>
+<label style="display:inline"><input type="checkbox" id="k_filament" style="width:auto"> Filaments</label></div>
+<label><input type="checkbox" id="auto" style="width:auto"> Share automatically while the 3DVault tab is open</label>
 <button id="save">Save</button> <span id="done"></span>
 <script>
 Promise.resolve(window.orca.getConfig()).then(function (c) {
@@ -318,11 +569,16 @@ Promise.resolve(window.orca.getConfig()).then(function (c) {
   c = c || {};
   document.getElementById("url").value = c.url || "";
   document.getElementById("key").value = c.api_key || "";
+  var kinds = Array.isArray(c.sync_kinds) ? c.sync_kinds : ["machine","process","filament"];
+  ["machine","process","filament"].forEach(function (k) { document.getElementById("k_"+k).checked = kinds.indexOf(k) >= 0; });
+  document.getElementById("auto").checked = c.auto_sync !== false;
 });
 document.getElementById("save").onclick = function () {
   Promise.resolve(window.orca.saveConfig({
     url: document.getElementById("url").value.trim(),
-    api_key: document.getElementById("key").value.trim()
+    api_key: document.getElementById("key").value.trim(),
+    sync_kinds: ["machine","process","filament"].filter(function (k) { return document.getElementById("k_"+k).checked; }),
+    auto_sync: document.getElementById("auto").checked
   })).then(function () { document.getElementById("done").textContent = "Saved"; });
 };
 </script></body></html>"""
@@ -338,6 +594,9 @@ ul{margin:6px 0 0 18px;padding:0}button{padding:5px 12px}
 <div style="display:flex;justify-content:space-between;align-items:center">
 <div><h2>Filament for the last slice</h2><div id="sub" class="dim"></div></div><button id="refresh">Refresh</button></div>
 <div id="out" class="dim" style="margin-top:12px">Loading…</div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:22px">
+<div><h2>Shared presets</h2><div id="sync" class="dim">Your printer, process and filament presets, shared with other OrcaSlicers through 3DVault.</div></div>
+<button id="syncnow">Share Now</button></div>
 <h2 style="margin-top:22px">Printers in 3DVault</h2>
 <div id="printers" class="dim">Loading…</div>
 <script>
@@ -356,7 +615,15 @@ function renderPrinters(d){
   });
   el.innerHTML=h;
 }
+function renderSync(s){
+  var el=document.getElementById("sync");
+  if(s.error){el.innerHTML='<span class="err">'+esc(s.error)+'</span>';return;}
+  var h=esc(s.text||"");
+  if(s.restart){h+='<div class="short">Restart OrcaSlicer to see the presets brought in.</div>';}
+  el.innerHTML=h;
+}
 function render(d){
+  if(d.sync){renderSync(d.sync);if(d.only_sync){return;}}
   var out=document.getElementById("out"), sub=document.getElementById("sub");
   renderPrinters(d);
   sub.textContent=d.when?("Sliced "+d.when+(d.printer?" for "+d.printer:"")):"";
@@ -378,6 +645,7 @@ function render(d){
 }
 orca.onMessage(function(d){ if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){return;}} render(d); });
 document.getElementById("refresh").onclick=function(){orca.postMessage({type:"refresh"});};
+document.getElementById("syncnow").onclick=function(){document.getElementById("sync").textContent="Sharing…";orca.postMessage({type:"sync"});};
 orca.postMessage({type:"refresh"});
 setInterval(function(){orca.postMessage({type:"poll"});},5000);
 </script></body></html>"""
@@ -416,6 +684,8 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
         self._preview_key = None
         self._preview = None
         self._fetched = 0.0
+        self._synced = 0.0
+        self._pending_restart = False
 
     def get_name(self):
         return "3DVault"
@@ -455,6 +725,10 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
             except ValueError:
                 data = {}
         kind = (data or {}).get("type")
+        if kind == "sync" or (kind in ("poll", "refresh") and self._sync_due()):
+            self._sync(manual=kind == "sync")
+            if kind == "sync":
+                return
         candidates = []
         try:
             with open(_summary_path(), encoding="utf-8") as f:
@@ -502,6 +776,58 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
             out["rows"] = report(summary, machines, target)
         self.post_message(json.dumps(out))
 
+    def _sync_due(self) -> bool:
+        cfg = _settings(self)
+        return cfg["auto_sync"] and bool(cfg["url"] and cfg["api_key"] and cfg["sync_kinds"]) and time.time() - self._synced >= SYNC_EVERY
+
+    def _sync(self, manual: bool = False) -> None:
+        cfg = _settings(self)
+        self._synced = time.time()
+        if not cfg["url"] or not cfg["api_key"]:
+            self.post_message(json.dumps({"only_sync": True, "sync": {"error": "Set the 3DVault address and API key under Plugins > 3DVault > Config first."}}))
+            return
+        if not cfg["sync_kinds"]:
+            self.post_message(json.dumps({"only_sync": True, "sync": {"error": "Choose which presets to share under Plugins > 3DVault > Config."}}))
+            return
+        try:
+            data = data_dir()
+        except Exception:
+            data = default_data_dir()
+        current = ""
+        try:
+            current = str(orca.host.preset_bundle().current_printer_preset().config_value("printer_settings_id") or "")
+        except Exception:
+            pass
+        folder = user_folder(data, current)
+        if folder is None:
+            self.post_message(json.dumps({"only_sync": True, "sync": {"error": "Couldn't find OrcaSlicer's user presets folder."}}))
+            return
+        try:
+            done = sync_presets(cfg["url"], cfg["api_key"], folder, cfg["sync_kinds"], _storage(), platform.node())
+        except PermissionError:
+            self.post_message(json.dumps({"only_sync": True, "sync": {"error": "OrcaSlicer didn't let the plugin read or write your presets. Reinstall the plugin and allow access to OrcaSlicer's user presets folder when asked."}}))
+            return
+        except Exception as e:
+            self.post_message(json.dumps({"only_sync": True, "sync": {"error": f"Couldn't share presets: {e}"}}))
+            return
+        def names(keys):
+            return ", ".join(f"{n} ({KIND_LABELS[k]})" for k, n in keys[:6]) + (f" and {len(keys) - 6} more" if len(keys) > 6 else "")
+        parts = []
+        if done["sent"]:
+            parts.append("Sent to 3DVault: " + names(done["sent"]) + ".")
+        if done["received"]:
+            parts.append("Brought in: " + names(done["received"]) + ".")
+        if done["removed"]:
+            parts.append("Removed, as in another OrcaSlicer: " + names(done["removed"]) + ".")
+        if done["removed_remote"]:
+            parts.append("Removed from 3DVault: " + names(done["removed_remote"]) + ".")
+        if done["received"] or done["removed"]:
+            self._pending_restart = True
+        text = " ".join(parts) if parts else "Up to date."
+        text = time.strftime("%H:%M ") + text
+        if parts or manual:
+            self.post_message(json.dumps({"only_sync": True, "sync": {"text": text, "restart": self._pending_restart}}))
+
     def on_lifecycle_event(self, event, ctx):
         """Show a new slice as soon as it's done, rather than at the next poll."""
         try:
@@ -518,6 +844,16 @@ class VaultPlugin(orca.base):
         # Asked once, rather than for each plate.
         try:
             orca.request_permissions(fs_read=[p + "/*" for p in temp_folders()])
+        except Exception:
+            pass
+        # Read and write access to OrcaSlicer's user presets, to share them through 3DVault.
+        try:
+            try:
+                data = data_dir()
+            except Exception:
+                data = default_data_dir()
+            users = os.path.join(data, "user")
+            orca.request_permissions(fs_readwrite=sorted({users + "/*", os.path.realpath(users) + "/*"}))
         except Exception:
             pass
         orca.register_capability(SliceSummary)
