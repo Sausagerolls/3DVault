@@ -346,7 +346,7 @@ export function uploadForm<T>(path: string, form: FormData, onProgress?: (fracti
   });
 }
 
-export const thumbUrl = (fileId: number) => `${BASE}/files/${fileId}/thumb?v=${fileId}`;
+export const thumbUrl = (fileId: number) => `${BASE}/files/${fileId}/thumb?v=${fileId}.2`;
 // Bump with the server's LOD_VERSION so browsers drop cached hover previews.
 const LOD_VERSION = 2;
 export const previewUrl = (fileId: number, lod = false) => `${BASE}/files/${fileId}/preview${lod ? `?lod=true&v=${LOD_VERSION}` : ""}`;

@@ -226,7 +226,7 @@ class ApiClient(val baseUrl: HttpUrl, private val token: String, private val htt
 
     // Files
 
-    fun thumbUrl(fileId: Int) = url("files/$fileId/thumb", listOf("v" to fileId.toString())).toString()
+    fun thumbUrl(fileId: Int) = url("files/$fileId/thumb", listOf("v" to "$fileId.2")).toString()
     fun fileDownloadUrl(fileId: Int) = url("files/$fileId/download").toString()
     fun modelZipUrl(modelId: Int) = url("models/$modelId/download").toString()
     val authHeader get() = "Bearer $token"

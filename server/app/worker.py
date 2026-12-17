@@ -307,6 +307,41 @@ def scan_inbox() -> None:
         log.info("Inbox imported %d model(s), %d duplicate file(s) moved to %s", len(created), len(dups), DUPLICATES_DIR)
 
 
+def fix_plate_thumbnails() -> None:
+    """Once: sliced 3MFs used to show plate 1's picture whichever plate they were sliced for.
+    Take the picture of the sliced plate again for those sliced for another plate."""
+    import re
+    import zipfile
+
+    from .formats import embedded_thumbnail
+    from .mesh import image_thumbnail
+
+    key = "fixed_plate_thumbnails"
+    with session_scope() as db:
+        if db.get(Setting, key) is not None:
+            return
+        files = db.query(File).filter(File.ext == "3mf", File.has_thumb.is_(True)).all()
+        fixed = 0
+        for f in files:
+            path = file_path(f)
+            try:
+                with zipfile.ZipFile(path) as z:
+                    plates = sorted(
+                        int(m.group(1)) for n in z.namelist()
+                        if (m := re.fullmatch(r"metadata/plate_(\d+)\.gcode", n.lower().lstrip("/")))
+                    )
+                if not plates or plates[0] == 1:
+                    continue
+                data = embedded_thumbnail(path)
+                if data:
+                    image_thumbnail(data, thumb_path(f.id))
+                    fixed += 1
+            except Exception as e:
+                log.warning("couldn't redo the picture of file %s: %s", f.id, e)
+        db.add(Setting(key=key, value="1"))
+        log.info("Took the sliced plate's picture again for %d file(s)", fixed)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s worker %(levelname)s %(message)s")
     try:
@@ -316,6 +351,11 @@ def main() -> None:
     init_engine()
     create_schema()
     seed_defaults()
+    if storage.online():
+        try:
+            fix_plate_thumbnails()
+        except Exception:
+            log.exception("Fixing plate pictures failed")
     with session_scope() as db:
         db.query(Job).filter(Job.status == "running").update({"status": "queued"})
     last_inbox = last_purge = 0.0

@@ -21,7 +21,12 @@ final class ThumbnailLoader {
     private var root: URL { Self.base.appending(path: "servers/\(client?.cacheNamespace ?? "none")") }
 
     var dir: URL {
-        let d = root.appending(path: "thumbs")
+        // "thumbs" held pictures taken from plate 1 of files sliced for another plate; the
+        // server has since redone them, so they're fetched again into a new folder.
+        let d = root.appending(path: "thumbs2")
+        if !FileManager.default.fileExists(atPath: d.path) {
+            try? FileManager.default.removeItem(at: root.appending(path: "thumbs"))
+        }
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }

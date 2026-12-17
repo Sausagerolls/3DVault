@@ -86,8 +86,14 @@ def embedded_thumbnail(path: Path) -> bytes | None:
 def _zip_thumbnail(path: Path) -> bytes | None:
     with zipfile.ZipFile(path) as z:
         names = {n.lower().lstrip("/"): n for n in z.namelist()}
-        # Bambu/Orca: plate_1.png is the main plate render. Prusa/Cura: thumbnail.png.
-        for key in ("metadata/plate_1.png", "metadata/thumbnail.png", "metadata/thumbnail.jpg"):
+        # Bambu/Orca: plate_N.png renders plate N. A file sliced for one plate keeps every
+        # plate's picture, so use the picture of the plate it holds G-code for, else plate 1.
+        # Prusa/Cura: thumbnail.png.
+        sliced = sorted(
+            int(m.group(1)) for low in names if (m := re.fullmatch(r"metadata/plate_(\d+)\.gcode", low))
+        )
+        keys = [f"metadata/plate_{n}.png" for n in sliced] + ["metadata/plate_1.png", "metadata/thumbnail.png", "metadata/thumbnail.jpg"]
+        for key in keys:
             if key in names:
                 return z.read(names[key])
         candidates = [

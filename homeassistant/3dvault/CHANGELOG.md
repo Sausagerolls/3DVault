@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.8
+
+- Files sliced for one plate of a multi-plate project showed plate 1's picture, so every plate
+  sliced from the same project looked the same. They now show the plate they were sliced for.
+  Files already uploaded get the right picture when the add-on starts.
+- The apps and web page fetch thumbnails again once, to replace the old pictures they kept.
+
 ## 1.9.7
 
 - Rename prints in a printer's queue or history, to tell apart prints sent under the same
