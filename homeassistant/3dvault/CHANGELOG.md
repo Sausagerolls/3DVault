@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.13.0
 
 - Open in OrcaSlicer: each model file OrcaSlicer can load (STL, 3MF, OBJ, STEP, AMF, SVG) has an
   Orca button in the web app that puts it on OrcaSlicer's plate, through OrcaSlicer's own
