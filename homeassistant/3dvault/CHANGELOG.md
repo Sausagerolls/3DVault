@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- OrcaSlicer plugin 1.5.1: preset sharing uses the preset folder OrcaSlicer actually loads (your account's folder when signed in to OrcaSlicer's cloud), so the spool presets show up. It asks once to read OrcaSlicer's settings file for this.
+
 ## 1.14.1
 
 - Fix: OrcaSlicer ignored the filament presets made from the spool library ("invalid version"). They now carry the same version as the presets shared from OrcaSlicer.
