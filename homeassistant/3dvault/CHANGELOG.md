@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.13.1
 
 - OrcaSlicer plugin 1.4.1: the 3DVault tab opens on a new OrcaSlicer page in the web app's menu
   (only shown inside OrcaSlicer) with the last slice's filament against the loaded spools,
