@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.12.0
 
 - Shared presets: Settings > Printers in the web app and Printer Setup > Shared Presets in the
   Mac, iPhone and iPad apps list the presets the OrcaSlicer plugin shares, with their settings,
@@ -10,6 +10,8 @@
   through 3DVault. Presets made or changed in one OrcaSlicer go to 3DVault, and the others
   bring them in at their next share (restart OrcaSlicer to see them). The later edit wins, and
   a replaced or deleted preset is copied into the plugin's folder first.
+- Apps: the print controls on an iPhone show only their symbols, and the Mac speed menu lists
+  the speeds straight away.
 - OrcaSlicer plugin 1.2: the sliced G-code can be read again on a Mac, and the 3DVault tab
   lists your printers and the spools loaded on each.
 
