@@ -38,8 +38,8 @@ written, without asking.
 
 From plugin 1.4 and 3DVault 1.13, the 3DVault tab shows the 3DVault web app itself, signed in
 with the plugin's API key. Each model's file list has an **Orca** button that puts the file on
-OrcaSlicer's plate. The **Slice** button at the bottom left shows the filament check and preset
-sharing described here.
+OrcaSlicer's plate. The tab opens on the web app's **OrcaSlicer** page, shown only in OrcaSlicer: the filament
+check, preset sharing and loaded spools described here.
 
 **Orca** works through OrcaSlicer's own `orcaslicer://open?file=` links, the kind Printables
 and MakerWorld use, so it also works from the web app in any browser on a computer with

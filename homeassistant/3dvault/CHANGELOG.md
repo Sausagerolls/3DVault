@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- OrcaSlicer plugin 1.4.1: the 3DVault tab opens on a new OrcaSlicer page in the web app's menu
+  (only shown inside OrcaSlicer) with the last slice's filament against the loaded spools,
+  preset sharing with Share Now and the shared presets, and each printer's loaded spools. The
+  menu item shows "!" when a slice needs more filament than is loaded, replacing the Slice button.
+- Fixed: files opened in OrcaSlicer whose names had a "+" were saved with "%2B" in the name, and
+  the plugin asked for permission to write to /dev/null the first time it opened a file.
+
 ## 1.13.0
 
 - Open in OrcaSlicer: each model file OrcaSlicer can load (STL, 3MF, OBJ, STEP, AMF, SVG) has an

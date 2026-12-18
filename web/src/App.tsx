@@ -5,7 +5,7 @@ import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchPa
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ROOT, type StorageStatus, type User } from "./api";
 import { Icon, ToastProvider } from "./components/ui";
-import { OrcaPanel } from "./components/OrcaPanel";
+import { OrcaPage, useInOrca, useOrca } from "./components/Orca";
 import Library from "./pages/Library";
 import ModelPage from "./pages/ModelPage";
 import Upload, { setPendingDrop } from "./pages/Upload";
@@ -136,6 +136,8 @@ function Shell() {
     qc.setQueryData(["me"], null);
   };
 
+  const inOrca = useInOrca();
+  const orca = useOrca();
   return (
     <div className={storageNote ? "shell with-banner" : "shell"}>
       <header className="topbar">
@@ -181,6 +183,13 @@ function Shell() {
             <Icon name="upload" />
             <span className="label">Upload</span>
           </NavLink>
+          {inOrca && (
+            <NavLink to="/orca" title="The last slice's filament, preset sharing and loaded spools">
+              <Icon name="link" />
+              <span className="label">OrcaSlicer</span>
+              {orca.rows?.some((r) => r.state === "short") && <span className="badge">!</span>}
+            </NavLink>
+          )}
           <NavLink to="/settings">
             <Icon name="settings" />
             <span className="label">Settings</span>
@@ -210,10 +219,10 @@ function Shell() {
           <Route path="/upload" element={<Upload />} />
           <Route path="/printers" element={<PrintersPage />} />
           <Route path="/settings/*" element={<Settings />} />
+          <Route path="/orca" element={<OrcaPage />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </div>
-      <OrcaPanel />
       {dragging && <div className="global-drop">Drop to upload</div>}
     </div>
   );

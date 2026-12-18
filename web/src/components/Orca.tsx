@@ -1,0 +1,229 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Link } from "react-router-dom";
+import { orcaBridge } from "../api";
+import { SharedPresets } from "../pages/Settings";
+import { Icon, useToast } from "./ui";
+
+/**
+ * The web app inside the OrcaSlicer plugin's 3DVault tab. The plugin's Python side answers
+ * messages over OrcaSlicer's window.orca bridge with the last slice's filament use against the
+ * loaded spools, the 3DVault printers it sees and how preset sharing went. This keeps that in
+ * one place for the OrcaSlicer page and the nav badge.
+ */
+
+type Spool = { title: string; printer: string; where: string; left_g: number; enough: boolean };
+export type SliceRow = { number: number; type: string; grams: number; colour?: string; preset?: string; state: string; spools?: Spool[] };
+type PluginPrinter = {
+  name: string;
+  state?: string;
+  progress?: number | null;
+  spools: { title: string; material: string; where: string; left_g: number; colour?: string }[];
+};
+type Sync = { text?: string; error?: string; restart?: boolean };
+type State = {
+  rows?: SliceRow[];
+  when?: string;
+  printer?: string;
+  problem?: string;
+  error?: string;
+  printers?: PluginPrinter[];
+  sync?: Sync;
+  sharing: boolean;
+};
+type Msg = Partial<State> & { only_sync?: boolean; opened?: boolean; open_error?: string };
+
+let state: State = { sharing: false };
+const subs = new Set<() => void>();
+function set(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  subs.forEach((f) => f());
+}
+const toasts = new Set<(text: string, error?: boolean) => void>();
+let started = false;
+
+function start() {
+  const bridge = orcaBridge();
+  if (!bridge || started) return;
+  started = true;
+  bridge.onMessage((raw) => {
+    let d = raw as Msg | string;
+    if (typeof d === "string") {
+      try {
+        d = JSON.parse(d) as Msg;
+      } catch {
+        return;
+      }
+    }
+    if (!d || typeof d !== "object") return;
+    const say = (text: string, error = false) => toasts.forEach((t) => t(text, error));
+    if (d.opened === true) say("Sent to OrcaSlicer");
+    if (d.open_error) say(d.open_error, true);
+    if (d.sync) set({ sync: d.sync, sharing: false });
+    if (d.opened !== undefined || d.only_sync) return;
+    const fresh = !!d.when && d.when !== state.when;
+    set({ rows: d.rows, when: d.when, printer: d.printer, problem: d.problem, error: d.error, printers: d.printers ?? state.printers });
+    if (fresh && d.rows?.some((r) => r.state === "short")) say("Not enough filament loaded for the last slice. See the OrcaSlicer page.", true);
+  });
+  bridge.postMessage({ type: "refresh" });
+  // Polling also lets the plugin share presets every few minutes.
+  window.setInterval(() => bridge.postMessage({ type: "poll" }), 5000);
+}
+
+/** True inside the plugin's tab. OrcaSlicer may add its bridge after the page has started. */
+export function useInOrca(): boolean {
+  const [ok, setOk] = useState(() => !!orcaBridge());
+  useEffect(() => {
+    if (ok) return;
+    let tries = 0;
+    const t = window.setInterval(() => {
+      tries += 1;
+      if (orcaBridge()) setOk(true);
+      if (orcaBridge() || tries > 20) window.clearInterval(t);
+    }, 250);
+    return () => window.clearInterval(t);
+  }, [ok]);
+  return ok;
+}
+
+/** The plugin's latest answers; starts listening the first time it's used inside OrcaSlicer. */
+export function useOrca(): State {
+  const inOrca = useInOrca();
+  const toast = useToast();
+  useEffect(() => {
+    if (!inOrca) return;
+    start();
+    toasts.add(toast);
+    return () => {
+      toasts.delete(toast);
+    };
+  }, [inOrca, toast]);
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+    () => state,
+  );
+}
+
+const STATE: Record<string, [string, string]> = {
+  ok: ["Enough loaded", "ok"],
+  short: ["Not enough left", "warn"],
+  none: ["No matching spool loaded", ""],
+};
+
+export function OrcaPage() {
+  const inOrca = useInOrca();
+  const s = useOrca();
+  if (!inOrca) {
+    return (
+      <div className="page narrow">
+        <h1>OrcaSlicer</h1>
+        <p className="dim">
+          This page is for the 3DVault tab in OrcaSlicer, which the 3DVault plugin for OrcaSlicer adds. Get the plugin from the 3DVault release on
+          GitHub (3dvault.py). In a browser, each model file's <b>Orca</b> button still opens it in OrcaSlicer.
+        </p>
+      </div>
+    );
+  }
+  const post = (d: unknown) => orcaBridge()?.postMessage(d);
+  return (
+    <div className="page narrow orca-page">
+      <h1 style={{ marginBottom: 16 }}>OrcaSlicer</h1>
+
+      <section className="panel">
+        <div className="row" style={{ marginBottom: 4 }}>
+          <h2 style={{ margin: 0 }}>Filament for the last slice</h2>
+          <span className="spacer" />
+          <button className="small" onClick={() => post({ type: "refresh" })}>
+            <Icon name="refresh" size={13} /> Refresh
+          </button>
+        </div>
+        {s.when && (
+          <div className="faint" style={{ fontSize: 13 }}>
+            Sliced at {s.when}
+            {s.printer ? ` for ${s.printer}` : ""}
+          </div>
+        )}
+        {s.problem && <div className="danger-text">{s.problem}</div>}
+        {!s.rows && !s.problem && <div className="faint">Slice a plate to see the filament it needs next to the spools loaded in your printers.</div>}
+        {s.rows && s.rows.length === 0 && <div className="faint">No filament use found in the last slice.</div>}
+        {s.rows?.map((r) => (
+          <div key={r.number} className="orca-row">
+            <div>
+              <span className="dot" style={{ background: r.colour || "#888" }} /> <b>Filament {r.number}</b> · {r.type} · <b>{Math.round(r.grams)} g</b>{" "}
+              {STATE[r.state] && <span className={`chip ${STATE[r.state][1]}`}>{STATE[r.state][0]}</span>}
+            </div>
+            {r.preset && <div className="faint" style={{ fontSize: 12 }}>{r.preset}</div>}
+            {r.spools?.map((sp, i) => (
+              <div key={i} className={sp.enough ? "" : "warn-text"} style={{ fontSize: 13 }}>
+                {sp.title} — {sp.printer}, {sp.where}: {sp.left_g} g left
+              </div>
+            ))}
+          </div>
+        ))}
+      </section>
+
+      <section className="panel" style={{ marginTop: 16 }}>
+        <div className="row" style={{ marginBottom: 4 }}>
+          <h2 style={{ margin: 0 }}>Sharing presets with other OrcaSlicers</h2>
+          <span className="spacer" />
+          <button
+            className="small primary"
+            disabled={s.sharing}
+            onClick={() => {
+              set({ sharing: true, sync: { text: "Sharing…" } });
+              post({ type: "sync" });
+            }}
+          >
+            Share Now
+          </button>
+        </div>
+        <div className={s.sync?.error ? "danger-text" : "faint"} style={{ fontSize: 13 }}>
+          {s.sync?.error ||
+            s.sync?.text ||
+            "This OrcaSlicer's printer, process and filament presets are shared through 3DVault every few minutes while this tab is open. Choose which under Plugins > 3DVault > Config."}
+        </div>
+        {s.sync?.restart && <div className="warn-text" style={{ fontSize: 13 }}>Restart OrcaSlicer to see the presets brought in.</div>}
+        <div style={{ marginTop: 12 }}>
+          <SharedPresets />
+        </div>
+      </section>
+
+      <section className="panel" style={{ marginTop: 16 }}>
+        <div className="row" style={{ marginBottom: 4 }}>
+          <h2 style={{ margin: 0 }}>Loaded spools</h2>
+          <span className="spacer" />
+          <Link to="/printers" className="btn small">
+            <Icon name="printer" size={13} /> Printers
+          </Link>
+        </div>
+        {s.error && <div className="danger-text">{s.error}</div>}
+        {s.printers?.length === 0 && <div className="faint">No printers in 3DVault yet.</div>}
+        {s.printers?.map((p) => (
+          <div key={p.name} className="orca-row">
+            <div>
+              <b>{p.name}</b>{" "}
+              {p.state && (
+                <span className="faint">
+                  {p.state}
+                  {p.state === "printing" && p.progress != null ? ` ${Math.round(p.progress)}%` : ""}
+                </span>
+              )}
+            </div>
+            {p.spools.length === 0 && <div className="faint" style={{ fontSize: 13 }}>No spool loaded.</div>}
+            {p.spools.map((sp, i) => (
+              <div key={i} style={{ fontSize: 13 }}>
+                <span className="dot" style={{ background: sp.colour || "#888" }} /> {sp.title} · {sp.material} · {sp.where} · {sp.left_g} g left
+              </div>
+            ))}
+          </div>
+        ))}
+      </section>
+
+      <p className="faint" style={{ fontSize: 13, marginTop: 16 }}>
+        To put a model on the plate, open it in the Library and press <b>Orca</b> beside the file.
+      </p>
+    </div>
+  );
+}

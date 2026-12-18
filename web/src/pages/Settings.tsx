@@ -427,7 +427,7 @@ type SharedPreset = {
 const PRESET_KINDS: Record<SharedPreset["kind"], string> = { machine: "Printers", process: "Processes", filament: "Filaments" };
 
 /** Presets the OrcaSlicer plugin shares between OrcaSlicers. Server slicing can use them too. */
-function SharedPresets() {
+export function SharedPresets() {
   const list = useQuery({ queryKey: ["shared-presets"], queryFn: () => api<SharedPreset[]>("/slicer-sync/presets") });
   const run = useRun();
   const inv = useInvalidate();

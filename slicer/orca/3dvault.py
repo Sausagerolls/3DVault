@@ -5,7 +5,7 @@
 # name = "3DVault"
 # description = "Shows your 3DVault library in OrcaSlicer and opens its files on the plate. Checks the filament a sliced plate needs against the spools loaded in your 3DVault printers, and shares your printer, process and filament presets between OrcaSlicers through 3DVault."
 # author = "3DVault"
-# version = "1.4.0"
+# version = "1.4.1"
 # ///
 """3DVault plugin for OrcaSlicer 2.5 and later.
 
@@ -331,7 +331,8 @@ def open_in_orca(url: str) -> None:
         os.startfile(url)  # type: ignore[attr-defined]
         return
     import subprocess
-    subprocess.Popen([open_commands()[0], url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # No redirection to os.devnull: OrcaSlicer would ask for permission to write to it.
+    subprocess.Popen([open_commands()[0], url])
 
 
 KINDS = ("machine", "process", "filament")
@@ -691,7 +692,7 @@ function showWeb(w){
   }
   // Sign in with the plugin's API key and show the web app in this tab.
   var f=document.createElement("form");f.method="POST";f.action=w.url+"/api/v1/auth/key-session";
-  [["key",w.key],["next","/?orca=1"]].forEach(function(kv){var i=document.createElement("input");i.type="hidden";i.name=kv[0];i.value=kv[1];f.appendChild(i);});
+  [["key",w.key],["next","/orca"]].forEach(function(kv){var i=document.createElement("input");i.type="hidden";i.name=kv[0];i.value=kv[1];f.appendChild(i);});
   document.body.appendChild(f);f.submit();
 }
 orca.onMessage(function(d){ if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){return;}} if(d&&d.web){showWeb(d.web);return;} render(d); });

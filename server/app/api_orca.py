@@ -47,7 +47,8 @@ def open_link(file_id: int, db: Session = Depends(get_db), user: User = Depends(
     _links[token] = (f.id, now + LINK_SECONDS)
     # OrcaSlicer names the download after the last part of the path, so end it with the file name.
     # OrcaSlicer decodes the whole link before fetching it, so keep the name free of spaces.
-    url_name = re.sub(r"[^\w.()+-]", "_", _safe_name(Path(f.rel_path).name))
+    # Plain ASCII only: anything percent-encoded would stay encoded in the downloaded file's name.
+    url_name = re.sub(r"[^A-Za-z0-9._()-]", "_", Path(f.rel_path).name)[:150]
     return {"path": f"/api/v1/open-file/{token}/{quote(url_name)}"}
 
 
