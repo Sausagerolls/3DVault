@@ -208,6 +208,8 @@ def spool_out(db: Session, s: Spool | None, usage: dict | None = None) -> dict |
         "machine_name": on.name if on else None,
         # The AMS slot it's in on that printer, or None for the printer's own holder.
         "slot": slot,
+        # Its filament preset in OrcaSlicer, made from the spool library.
+        "orca_preset": _preset_name(db, s),
         "prints": (used or {}).get("prints", 0),
         "spent": round((used or {}).get("cost", 0), 2),
     }
@@ -220,6 +222,14 @@ def _usage(db: Session, ids: list[int]) -> dict[int, dict]:
         .group_by(SpoolUse.spool_id)
     )
     return {sid: {"prints": n, "cost": c} for sid, n, c in rows}
+
+
+def _preset_name(db: Session, s: Spool) -> str | None:
+    from .spoolpresets import preset_names
+
+    if s.finished_at is not None:
+        return None
+    return preset_names(db.query(Spool).filter(Spool.finished_at.is_(None)).all(), db).get(s.id)
 
 
 def spools_out(db: Session, spools: list[Spool]) -> list[dict]:

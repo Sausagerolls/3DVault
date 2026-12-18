@@ -51,6 +51,26 @@ loads the plugin it asks whether the plugin may run that command: choose Yes.
 If the tab can't reach 3DVault, it shows the plugin's own page with the reason and an
 **Open 3DVault** button to try again.
 
+## Your spools in OrcaSlicer
+
+3DVault 1.14 and later make a filament preset for each kind of spool in the spool library,
+named "3DVault <brand> <material> <name>" (with the colour added when two kinds would share a
+name). It is based on the closest filament in OrcaSlicer's own library (the brand's own preset
+if OrcaSlicer has one, otherwise a generic one) and has the spool's colour, brand and price per
+kg. The plugin brings these in like any other shared preset; restart OrcaSlicer to see them.
+
+- Settings you change on one in OrcaSlicer, such as temperatures, are kept.
+- A preset goes once all its spools are used up or removed. Delete one in OrcaSlicer and it
+  stays deleted.
+- How much is left on each spool stays in 3DVault; the filament check shows it.
+
+**Use loaded spools on the plate**, on the OrcaSlicer page, sets the plate's filaments to the
+presets of the spools loaded in the printer your printer preset sends to: AMS slot 1 becomes
+filament 1, and so on; a printer without an AMS uses its own holder as filament 1. It doesn't
+add filaments to the plate, so add them first for a full AMS. The same action is in OrcaSlicer's
+Plugins window and Speed Dial as **Use 3DVault's loaded spools**. When OrcaSlicer loads the
+plugin it asks whether the plugin may start threads, which the page's button needs: choose Yes.
+
 ## Sharing presets between OrcaSlicers
 
 The 3DVault tab also shares your own presets (printers, processes and filaments; choose which

@@ -29,10 +29,12 @@ type State = {
   printers?: PluginPrinter[];
   sync?: Sync;
   sharing: boolean;
+  plate?: { text?: string; error?: string };
+  placing: boolean;
 };
 type Msg = Partial<State> & { only_sync?: boolean; opened?: boolean; open_error?: string };
 
-let state: State = { sharing: false };
+let state: State = { sharing: false, placing: false };
 const subs = new Set<() => void>();
 function set(patch: Partial<State>) {
   state = { ...state, ...patch };
@@ -59,6 +61,10 @@ function start() {
     if (d.opened === true) say("Sent to OrcaSlicer");
     if (d.open_error) say(d.open_error, true);
     if (d.sync) set({ sync: d.sync, sharing: false });
+    if (d.plate) {
+      set({ plate: d.plate, placing: false });
+      return;
+    }
     if (d.opened !== undefined || d.only_sync) return;
     const fresh = !!d.when && d.when !== state.when;
     set({ rows: d.rows, when: d.when, printer: d.printer, problem: d.problem, error: d.error, printers: d.printers ?? state.printers });
@@ -197,6 +203,24 @@ export function OrcaPage() {
           <Link to="/printers" className="btn small">
             <Icon name="printer" size={13} /> Printers
           </Link>
+        </div>
+        <div className="row" style={{ gap: 8, margin: "4px 0 2px", flexWrap: "wrap" }}>
+          <button
+            className="small primary"
+            disabled={s.placing}
+            onClick={() => {
+              set({ placing: true, plate: { text: "Setting the plate's filaments…" } });
+              post({ type: "load_spools" });
+            }}
+            title="Set the plate's filaments to the spools loaded in the printer your printer preset sends to"
+          >
+            Use loaded spools on the plate
+          </button>
+          <span className={s.plate?.error ? "danger-text" : "faint"} style={{ fontSize: 13 }}>
+            {s.plate?.error ||
+              s.plate?.text ||
+              "Sets the plate's filaments to the 3DVault presets of the spools in the printer your printer preset sends to: AMS slot 1 becomes filament 1, and so on."}
+          </span>
         </div>
         {s.error && <div className="danger-text">{s.error}</div>}
         {s.printers?.length === 0 && <div className="faint">No printers in 3DVault yet.</div>}

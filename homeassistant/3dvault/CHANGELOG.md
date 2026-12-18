@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Your spools in OrcaSlicer: each kind of spool in the spool library (same brand, material, name
+  and colour) gets a filament preset, "3DVault <brand> <material> <name>", based on the closest
+  filament in OrcaSlicer's library with the spool's colour, brand and price per kg. The OrcaSlicer
+  plugin shares them into every OrcaSlicer, and slicing in 3DVault can use them. Settings you
+  change on one in OrcaSlicer, such as temperatures, are kept. A preset goes once all its spools
+  are used up or removed, and one you delete in OrcaSlicer stays deleted. How much is left on
+  each spool stays in 3DVault.
+- OrcaSlicer plugin 1.5: "Use loaded spools on the plate" on the OrcaSlicer page (and "Use
+  3DVault's loaded spools" in OrcaSlicer's Plugins window and Speed Dial) sets the plate's
+  filaments to the presets of the spools loaded in the printer the printer preset sends to, AMS
+  slot 1 as filament 1 and so on. The filament check now matches these presets to their spools
+  exactly.
+
 ## 1.13.2
 
 - Settings > Get the apps has the OrcaSlicer plugin, served by your 3DVault so it always matches

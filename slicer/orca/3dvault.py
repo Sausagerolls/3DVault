@@ -5,7 +5,7 @@
 # name = "3DVault"
 # description = "Shows your 3DVault library in OrcaSlicer and opens its files on the plate. Checks the filament a sliced plate needs against the spools loaded in your 3DVault printers, and shares your printer, process and filament presets between OrcaSlicers through 3DVault."
 # author = "3DVault"
-# version = "1.4.2"
+# version = "1.5.0"
 # ///
 """3DVault plugin for OrcaSlicer 2.5 and later.
 
@@ -26,6 +26,9 @@ wins. A preset replaced or removed here is first copied to the plugin's own fold
 
 Its tab shows the 3DVault web app, signed in with the plugin's API key, and files opened
 from there go straight onto OrcaSlicer's plate through OrcaSlicer's orcaslicer:// links.
+
+It brings in the filament presets 3DVault makes from your spool library, and can set the
+plate's filaments to the spools loaded in the printer the printer preset sends to.
 
 Set it up under Plugins > 3DVault > Settings: the 3DVault address (as in the print host
 settings, such as http://192.168.1.10:8000) and an API key. The print host API key you use to
@@ -203,11 +206,14 @@ def report(summary: dict, machines: list[dict], printer_id: int | None = None) -
     rows = []
     for fil in summary.get("filaments") or []:
         need = float(fil.get("grams") or 0)
-        matches = [
-            x for x in loaded
-            if _hex(x["spool"].get("colour")) == _hex(fil.get("colour"))
-            and _material(x["spool"].get("material")) == _material(fil.get("type"))
-        ]
+        # A filament preset made from the spool library names its kind of spool exactly.
+        matches = [x for x in loaded if fil.get("preset") and x["spool"].get("orca_preset") == fil.get("preset")]
+        if not matches:
+            matches = [
+                x for x in loaded
+                if _hex(x["spool"].get("colour")) == _hex(fil.get("colour"))
+                and _material(x["spool"].get("material")) == _material(fil.get("type"))
+            ]
         spools = [{
             "printer": x["printer"],
             "where": slot_label(x["slot"]),
@@ -251,6 +257,55 @@ def printer_from_host(host: str) -> int | None:
     """The 3DVault printer a print host address points at: .../print-host/<id>."""
     m = re.search(r"/print-host/(\d+)", host or "")
     return int(m.group(1)) if m else None
+
+
+def plate_plan(machine: dict) -> list[tuple[int, dict]]:
+    """(1-based filament slot, spool) for the spools loaded in a 3DVault printer: AMS slot n
+    becomes filament n, and a printer without AMS spools uses its own holder as filament 1."""
+    bays = [(int(b["slot"]) + 1, b["spool"]) for b in machine.get("ams_slots") or [] if b.get("spool") and b.get("slot") is not None]
+    if bays:
+        return sorted(bays, key=lambda x: x[0])
+    return [(1, machine["spool"])] if machine.get("spool") else []
+
+
+def load_spools_onto_plate(base_url: str, api_key: str) -> str:
+    """Set the plate's filaments to the 3DVault presets of the spools loaded in the printer the
+    printer preset in use sends to. Runs on OrcaSlicer's Script worker. Returns what it did."""
+    printer = orca.host.preset_bundle().current_printer_preset()
+    host = str(printer.config_value("print_host") or "")
+    target = printer_from_host(host)
+    if target is None:
+        return "The printer preset in use doesn't send to a 3DVault printer, so there are no loaded spools to use. Choose one whose print host is 3DVault."
+    machines = fetch_machines(base_url, api_key)
+    machine = next((m for m in machines if m.get("id") == target), None)
+    if machine is None:
+        return "3DVault has no printer for this printer preset's print host."
+    plan = plate_plan(machine)
+    if not plan:
+        return f"No spools are loaded on {machine.get('name', 'the printer')} in 3DVault."
+    slots = len(orca.host.preset_bundle().current_filament_preset_names() or [])
+    done, missing, beyond = [], [], []
+    for slot, spool in plan:
+        preset = spool.get("orca_preset")
+        if slot > slots:
+            beyond.append(slot)
+            continue
+        if not preset:
+            missing.append(f"filament {slot} ({spool_title(spool)}: no preset)")
+            continue
+        try:
+            orca.host.preset.filament.begin_update(slot, preset).commit()
+            done.append(slot)
+        except ValueError:
+            missing.append(f"filament {slot} ({preset} isn't in this OrcaSlicer yet)")
+    parts = []
+    if done:
+        parts.append(f"Set filament {', '.join(map(str, done))} to the spools loaded on {machine.get('name', 'the printer')}.")
+    if missing:
+        parts.append("Not changed: " + "; ".join(missing) + ". Share presets and restart OrcaSlicer to bring the spool presets in.")
+    if beyond:
+        parts.append(f"The plate has {slots} filament(s); add more to use slot(s) {', '.join(map(str, beyond))}.")
+    return " ".join(parts) or "Nothing to change."
 
 
 # ------------------------------------------------------------------ talking to 3DVault
@@ -569,11 +624,28 @@ def _print_host() -> str:
         return ""
 
 
+CONNECTION_NAME = "connection.json"
+
+
 def _settings(cap) -> dict:
     try:
         cfg = json.loads(cap.get_config() or "{}")
     except ValueError:
         cfg = {}
+    # The tab's settings hold the address and key; other capabilities read this copy of them.
+    if cfg.get("url") and cfg.get("api_key"):
+        try:
+            path = os.path.join(_storage(), CONNECTION_NAME)
+            want = {"url": cfg["url"], "api_key": cfg["api_key"]}
+            have = None
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    have = json.load(f)
+            if have != want:
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(want, f)
+        except Exception:
+            pass
     kinds = cfg.get("sync_kinds")
     if not isinstance(kinds, list):
         kinds = list(KINDS)
@@ -795,6 +867,9 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
             except Exception as e:
                 self.post_message(json.dumps({"opened": False, "open_error": f"Couldn't open the file in OrcaSlicer: {e}"}))
             return
+        if kind == "load_spools":
+            self._load_spools()
+            return
         if kind == "web":
             cfg = _settings(self)
             if not cfg["url"] or not cfg["api_key"]:
@@ -858,6 +933,27 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
             out["rows"] = report(summary, machines, target)
         self.post_message(json.dumps(out))
 
+    def _load_spools(self) -> None:
+        """The plate's filaments from the printer's loaded spools. OrcaSlicer only lets preset
+        changes run off its UI thread, where page messages arrive, so this uses a thread."""
+        cfg = _settings(self)
+        if not cfg["url"] or not cfg["api_key"]:
+            self.post_message(json.dumps({"plate": {"error": "Set the 3DVault address and API key under Plugins > 3DVault > Config first."}}))
+            return
+
+        def run():
+            try:
+                text = load_spools_onto_plate(cfg["url"], cfg["api_key"])
+                self.post_message(json.dumps({"plate": {"text": text}}))
+            except Exception as e:
+                self.post_message(json.dumps({"plate": {"error": f"Couldn't set the plate's filaments here ({e}). Run \"Use 3DVault's loaded spools\" from the Plugins window or the Speed Dial instead."}}))
+
+        import threading
+        try:
+            threading.Thread(target=run, daemon=True).start()
+        except Exception as e:
+            self.post_message(json.dumps({"plate": {"error": f"Couldn't start ({e}). Run \"Use 3DVault's loaded spools\" from the Plugins window or the Speed Dial instead."}}))
+
     def _sync_due(self) -> bool:
         cfg = _settings(self)
         return cfg["auto_sync"] and bool(cfg["url"] and cfg["api_key"] and cfg["sync_kinds"]) and time.time() - self._synced >= SYNC_EVERY
@@ -919,6 +1015,25 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
             pass
 
 
+class LoadSpools(orca.script.ScriptPluginCapabilityBase):
+    """Run from the Plugins window or the Speed Dial: the plate's filaments become the
+    3DVault presets of the spools loaded in the printer the printer preset sends to."""
+
+    def get_name(self):
+        return "Use 3DVault's loaded spools"
+
+    def execute(self):
+        try:
+            with open(os.path.join(_storage(), CONNECTION_NAME), encoding="utf-8") as f:
+                cfg = json.load(f)
+        except (OSError, ValueError):
+            return orca.ExecutionResult.skipped("Open the 3DVault tab once after setting the 3DVault address and API key under Plugins > 3DVault > Config.")
+        try:
+            return orca.ExecutionResult.success(load_spools_onto_plate(cfg["url"], cfg["api_key"]))
+        except Exception as e:
+            return orca.ExecutionResult.skipped(f"3DVault: {e}")
+
+
 @orca.plugin
 class VaultPlugin(orca.base):
     def register_capabilities(self):
@@ -938,6 +1053,12 @@ class VaultPlugin(orca.base):
             orca.request_permissions(fs_readwrite=sorted({users + "/*", os.path.realpath(users) + "/*"}))
         except Exception:
             pass
+        # A thread for the OrcaSlicer page's "Use loaded spools" button (preset changes can't run
+        # on the UI thread, where page messages arrive).
+        try:
+            orca.request_permissions(threading=True)
+        except Exception:
+            pass
         # Running the system's "open" to hand orcaslicer:// links from the 3DVault tab to OrcaSlicer.
         try:
             if open_commands():
@@ -946,3 +1067,4 @@ class VaultPlugin(orca.base):
             pass
         orca.register_capability(SliceSummary)
         orca.register_capability(VaultTab)
+        orca.register_capability(LoadSpools)

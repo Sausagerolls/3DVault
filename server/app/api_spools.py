@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from .auth import current_user, require_admin
 from .db import get_db
 from .models import Machine, Setting, Spool, User, utcnow
-from . import spools
+from . import spools, spoolpresets
 
 router = APIRouter(prefix="/api/v1", tags=["spools"])
 
@@ -77,6 +77,7 @@ def create_spool(body: SpoolIn, db: Session = Depends(get_db), user: User = Depe
     _apply(s, body, new=True)
     db.add(s)
     db.commit()
+    spoolpresets.sync_quietly(db)
     return spools.spool_out(db, s)
 
 
@@ -92,6 +93,7 @@ def update_spool(spool_id: int, body: SpoolIn, db: Session = Depends(get_db), us
         if body.finished:
             spools.unload_everywhere(db, s)
     db.commit()
+    spoolpresets.sync_quietly(db)
     return spools.spool_out(db, s)
 
 
@@ -102,6 +104,7 @@ def delete_spool(spool_id: int, db: Session = Depends(get_db), user: User = Depe
     spools.unload_everywhere(db, s)
     db.delete(s)
     db.commit()
+    spoolpresets.sync_quietly(db)
 
 
 class LoadIn(BaseModel):
@@ -128,8 +131,11 @@ def load_spool(machine_id: int, body: LoadIn, db: Session = Depends(get_db), use
     if pos is not None and (pos[0].id, pos[1]) != (m.id, body.slot):
         spools.change_spool(db, pos[0], None, pos[1])
     spools.change_spool(db, m, s.id, body.slot)
+    was_finished = s.finished_at is not None
     s.finished_at = None
     db.commit()
+    if was_finished:
+        spoolpresets.sync_quietly(db)
     return _machine_out(db, m)
 
 

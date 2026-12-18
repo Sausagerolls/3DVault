@@ -6,10 +6,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import api_auth, api_cameras, api_home, api_misc, api_models, api_print, api_orca, api_printhost, api_slicersync, api_spools, api_storage, storage
+from . import api_auth, api_cameras, api_home, api_misc, api_models, api_print, api_orca, api_printhost, api_slicersync, api_spools, api_storage, spoolpresets, storage
 from .announce import announcer
 from .config import settings
-from .db import create_schema, init_engine
+from .db import create_schema, init_engine, session_scope
 from .printing import manager
 from .seed import seed_defaults
 
@@ -26,6 +26,8 @@ storage.clear_stale_moving()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     api_slicersync.write_all()
+    with session_scope() as db:
+        spoolpresets.sync_quietly(db)
     manager.start()
     await announcer.start(settings.port, app.version)
     yield
