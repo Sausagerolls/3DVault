@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.14.0
 
 - Your spools in OrcaSlicer: each kind of spool in the spool library (same brand, material, name
   and colour) gets a filament preset, "3DVault <brand> <material> <name>", based on the closest
