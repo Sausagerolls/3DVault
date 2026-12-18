@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.14.1
 
 - Fix: OrcaSlicer ignored the filament presets made from the spool library ("invalid version"). They now carry the same version as the presets shared from OrcaSlicer.
 
