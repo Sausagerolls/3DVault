@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.13.2
 
 - Settings > Get the apps has the OrcaSlicer plugin, served by your 3DVault so it always matches
   the server.
