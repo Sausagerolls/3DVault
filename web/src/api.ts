@@ -361,6 +361,21 @@ export const previewUrl = (fileId: number, lod = false) => `${BASE}/files/${file
 export const downloadUrl = (fileId: number) => `${BASE}/files/${fileId}/download`;
 export const modelZipUrl = (modelId: number) => `${BASE}/models/${modelId}/download`;
 
+type OrcaBridge = { postMessage: (d: unknown) => void; onMessage: (cb: (d: unknown) => void) => void };
+/** The OrcaSlicer plugin's bridge, present when the web app is shown in the plugin's tab. */
+export const orcaBridge = (): OrcaBridge | undefined => (window as unknown as { orca?: OrcaBridge }).orca;
+/** Files OrcaSlicer can put on the plate. */
+export const ORCA_OPENS = /\.(stl|3mf|obj|step|stp|amf|svg)$/i;
+
+/** Open a library file in OrcaSlicer: it downloads a short-lived link to the file onto the plate. */
+export async function openInOrca(fileId: number): Promise<void> {
+  const { path } = await api<{ path: string }>(`/files/${fileId}/open-link`, { method: "POST" });
+  const url = "orcaslicer://open?file=" + encodeURIComponent(directOrigin() + path);
+  const bridge = orcaBridge();
+  if (bridge) bridge.postMessage({ type: "open", url });
+  else window.location.href = url;
+}
+
 export const STATUS_LABELS: Record<Status, string> = {
   to_print: "To print",
   printed: "Printed",

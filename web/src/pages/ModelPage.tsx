@@ -6,6 +6,8 @@ import {
   STATUS_LABELS,
   api,
   downloadUrl,
+  ORCA_OPENS,
+  openInOrca,
   formatBytes,
   formatDims,
   modelZipUrl,
@@ -423,6 +425,7 @@ function FileRow({
   onDelete?: () => void;
   onReprocess: () => void;
 }) {
+  const toast = useToast();
   const meta = Object.entries(f.meta).filter(([k]) => ["print_time", "filament_g", "filament_type", "layer_height", "slicer", "printer_model"].includes(k));
   return (
     <div className="frow">
@@ -455,6 +458,15 @@ function FileRow({
       {f.status === "error" && (
         <button className="small ghost" onClick={onReprocess} title="Retry processing">
           <Icon name="refresh" size={13} />
+        </button>
+      )}
+      {ORCA_OPENS.test(f.rel_path) && (
+        <button
+          className="small"
+          title="Open in OrcaSlicer"
+          onClick={() => openInOrca(f.id).catch((e) => toast((e as Error).message, true))}
+        >
+          <Icon name="external" size={13} /> Orca
         </button>
       )}
       <a className="btn small" href={downloadUrl(f.id)} title="Download">

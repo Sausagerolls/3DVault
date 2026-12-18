@@ -5,6 +5,7 @@ import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchPa
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ROOT, type StorageStatus, type User } from "./api";
 import { Icon, ToastProvider } from "./components/ui";
+import { OrcaPanel } from "./components/OrcaPanel";
 import Library from "./pages/Library";
 import ModelPage from "./pages/ModelPage";
 import Upload, { setPendingDrop } from "./pages/Upload";
@@ -212,6 +213,7 @@ function Shell() {
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </div>
+      <OrcaPanel />
       {dragging && <div className="global-drop">Drop to upload</div>}
     </div>
   );

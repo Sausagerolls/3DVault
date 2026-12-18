@@ -34,6 +34,22 @@ Optional: choose **3DVault filament check** under Process > Others > Slicing Pip
 (Advanced mode) in your process presets. G-code you export or send is then read as it's
 written, without asking.
 
+## 3DVault in the tab
+
+From plugin 1.4 and 3DVault 1.13, the 3DVault tab shows the 3DVault web app itself, signed in
+with the plugin's API key. Each model's file list has an **Orca** button that puts the file on
+OrcaSlicer's plate. The **Slice** button at the bottom left shows the filament check and preset
+sharing described here.
+
+**Orca** works through OrcaSlicer's own `orcaslicer://open?file=` links, the kind Printables
+and MakerWorld use, so it also works from the web app in any browser on a computer with
+OrcaSlicer. 3DVault gives OrcaSlicer a link to the file that lasts 10 minutes. In the tab, the
+plugin hands the link to the system with `open` (Mac) or `xdg-open` (Linux). When OrcaSlicer
+loads the plugin it asks whether the plugin may run that command: choose Yes.
+
+If the tab can't reach 3DVault, it shows the plugin's own page with the reason and an
+**Open 3DVault** button to try again.
+
 ## Sharing presets between OrcaSlicers
 
 The 3DVault tab also shares your own presets (printers, processes and filaments; choose which

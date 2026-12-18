@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import api_auth, api_cameras, api_home, api_misc, api_models, api_print, api_printhost, api_slicersync, api_spools, api_storage, storage
+from . import api_auth, api_cameras, api_home, api_misc, api_models, api_print, api_orca, api_printhost, api_slicersync, api_spools, api_storage, storage
 from .announce import announcer
 from .config import settings
 from .db import create_schema, init_engine
@@ -44,6 +44,7 @@ app.include_router(api_printhost.router)
 app.include_router(api_printhost.queue_router)
 app.include_router(api_storage.router)
 app.include_router(api_slicersync.router)
+app.include_router(api_orca.router)
 
 
 @app.get("/api/health")

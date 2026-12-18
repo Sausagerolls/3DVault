@@ -565,3 +565,10 @@ table.list input, table.list select { min-height: 28px; padding: 3px 8px; }
 .app-link { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border); }
 .app-link:first-child { border-top: none; }
 .app-link .btn { white-space: nowrap; }
+
+/* Inside the OrcaSlicer plugin's tab */
+.orca-fab { position: fixed; left: 16px; bottom: 16px; z-index: 150; box-shadow: var(--shadow); }
+.orca-panel { position: fixed; left: 16px; bottom: 60px; z-index: 150; width: min(420px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; box-shadow: var(--shadow); }
+.orca-row { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin-top: 8px; }
+.orca-panel .dot { display: inline-block; width: 11px; height: 11px; border-radius: 6px; border: 1px solid var(--border-strong); vertical-align: -1px; }
+.danger-text { color: var(--danger); }

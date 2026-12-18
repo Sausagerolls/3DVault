@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Open in OrcaSlicer: each model file OrcaSlicer can load (STL, 3MF, OBJ, STEP, AMF, SVG) has an
+  Orca button in the web app that puts it on OrcaSlicer's plate, through OrcaSlicer's own
+  orcaslicer:// links.
+- OrcaSlicer plugin 1.4: the 3DVault tab shows the 3DVault web app, signed in with the plugin's
+  API key, so you can browse the library and open files straight into OrcaSlicer. The filament
+  check and preset sharing are under the Slice button at the bottom left.
+
 ## 1.12.0
 
 - Shared presets: Settings > Printers in the web app and Printer Setup > Shared Presets in the

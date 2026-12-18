@@ -3,9 +3,9 @@
 # dependencies = []
 # [tool.orcaslicer.plugin]
 # name = "3DVault"
-# description = "Checks the filament a sliced plate needs against the spools loaded in your 3DVault printers, and shares your printer, process and filament presets between OrcaSlicers through 3DVault."
+# description = "Shows your 3DVault library in OrcaSlicer and opens its files on the plate. Checks the filament a sliced plate needs against the spools loaded in your 3DVault printers, and shares your printer, process and filament presets between OrcaSlicers through 3DVault."
 # author = "3DVault"
-# version = "1.3.0"
+# version = "1.4.0"
 # ///
 """3DVault plugin for OrcaSlicer 2.5 and later.
 
@@ -23,6 +23,9 @@ It also shares your own printer, process and filament presets between OrcaSlicer
 3DVault: presets made or changed here go to 3DVault, and ones changed in another OrcaSlicer
 with the plugin come in here (OrcaSlicer shows them once it's restarted). The newer change
 wins. A preset replaced or removed here is first copied to the plugin's own folder.
+
+Its tab shows the 3DVault web app, signed in with the plugin's API key, and files opened
+from there go straight onto OrcaSlicer's plate through OrcaSlicer's orcaslicer:// links.
 
 Set it up under Plugins > 3DVault > Settings: the 3DVault address (as in the print host
 settings, such as http://192.168.1.10:8000) and an API key. The print host API key you use to
@@ -295,6 +298,41 @@ def fetch_machines(base_url: str, api_key: str) -> list[dict]:
 
 
 # ------------------------------------------------------------------ sharing presets
+
+def web_address(base_url: str) -> str:
+    """The web app's address from the plugin's 3DVault address, dropping any print host path."""
+    parts = urlsplit(base_url.strip() if "://" in base_url else "http://" + base_url.strip())
+    prefix = re.sub(r"/print-host/\d+/?$", "", parts.path.rstrip("/"))
+    return f"{parts.scheme}://{parts.netloc}{prefix}"
+
+
+OPEN_PREFIX = "orcaslicer://open?file="
+
+
+def open_commands() -> list[str]:
+    """The programs the plugin runs to hand an orcaslicer:// link to OrcaSlicer."""
+    system = platform.system()
+    if system == "Darwin":
+        return ["/usr/bin/open"]
+    if system == "Linux":
+        return ["xdg-open", "/usr/bin/xdg-open"]
+    return []
+
+
+def open_in_orca(url: str) -> None:
+    """Have OrcaSlicer download a file from 3DVault onto the plate, as a browser link would.
+
+    The plugin API can't add files to the plate, so this goes through OrcaSlicer's own
+    orcaslicer://open?file= links, which the system passes to the OrcaSlicer that is running."""
+    if not url.startswith(OPEN_PREFIX):
+        raise ValueError("Not an OrcaSlicer link")
+    system = platform.system()
+    if system == "Windows":
+        os.startfile(url)  # type: ignore[attr-defined]
+        return
+    import subprocess
+    subprocess.Popen([open_commands()[0], url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
 
 KINDS = ("machine", "process", "filament")
 KIND_LABELS = {"machine": "printer", "process": "process", "filament": "filament"}
@@ -591,6 +629,7 @@ h2{font-size:15px;margin:0 0 4px}.dim{color:var(--orca-text-secondary,#777)}
 .ok{color:#2e9e5b}.short{color:#d9822b}.none{color:#999}.err{color:#d33}
 ul{margin:6px 0 0 18px;padding:0}button{padding:5px 12px}
 </style></head><body>
+<div id="web" class="dim" style="margin-bottom:16px">Opening 3DVault…</div>
 <div style="display:flex;justify-content:space-between;align-items:center">
 <div><h2>Filament for the last slice</h2><div id="sub" class="dim"></div></div><button id="refresh">Refresh</button></div>
 <div id="out" class="dim" style="margin-top:12px">Loading…</div>
@@ -643,7 +682,20 @@ function render(d){
   });
   out.innerHTML=h;
 }
-orca.onMessage(function(d){ if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){return;}} render(d); });
+function showWeb(w){
+  var el=document.getElementById("web");
+  if(w.error){
+    el.innerHTML='<span class="err">'+esc(w.error)+'</span> <button id="retry">Open 3DVault</button>';
+    document.getElementById("retry").onclick=function(){el.textContent="Opening 3DVault…";orca.postMessage({type:"web"});};
+    return;
+  }
+  // Sign in with the plugin's API key and show the web app in this tab.
+  var f=document.createElement("form");f.method="POST";f.action=w.url+"/api/v1/auth/key-session";
+  [["key",w.key],["next","/?orca=1"]].forEach(function(kv){var i=document.createElement("input");i.type="hidden";i.name=kv[0];i.value=kv[1];f.appendChild(i);});
+  document.body.appendChild(f);f.submit();
+}
+orca.onMessage(function(d){ if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){return;}} if(d&&d.web){showWeb(d.web);return;} render(d); });
+orca.postMessage({type:"web"});
 document.getElementById("refresh").onclick=function(){orca.postMessage({type:"refresh"});};
 document.getElementById("syncnow").onclick=function(){document.getElementById("sync").textContent="Sharing…";orca.postMessage({type:"sync"});};
 orca.postMessage({type:"refresh"});
@@ -725,6 +777,25 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
             except ValueError:
                 data = {}
         kind = (data or {}).get("type")
+        if kind == "open":
+            try:
+                open_in_orca(str(data.get("url") or ""))
+                self.post_message(json.dumps({"opened": True}))
+            except Exception as e:
+                self.post_message(json.dumps({"opened": False, "open_error": f"Couldn't open the file in OrcaSlicer: {e}"}))
+            return
+        if kind == "web":
+            cfg = _settings(self)
+            if not cfg["url"] or not cfg["api_key"]:
+                self.post_message(json.dumps({"web": {"error": "Set the 3DVault address and API key under Plugins > 3DVault > Config to see 3DVault here."}}))
+                return
+            try:
+                fetch_machines(cfg["url"], cfg["api_key"])
+            except Exception as e:
+                self.post_message(json.dumps({"web": {"error": str(e)}}))
+                return
+            self.post_message(json.dumps({"web": {"url": web_address(cfg["url"]), "key": cfg["api_key"]}}))
+            return
         if kind == "sync" or (kind in ("poll", "refresh") and self._sync_due()):
             self._sync(manual=kind == "sync")
             if kind == "sync":
@@ -854,6 +925,12 @@ class VaultPlugin(orca.base):
                 data = default_data_dir()
             users = os.path.join(data, "user")
             orca.request_permissions(fs_readwrite=sorted({users + "/*", os.path.realpath(users) + "/*"}))
+        except Exception:
+            pass
+        # Running the system's "open" to hand orcaslicer:// links from the 3DVault tab to OrcaSlicer.
+        try:
+            if open_commands():
+                orca.request_permissions(process=open_commands())
         except Exception:
             pass
         orca.register_capability(SliceSummary)
