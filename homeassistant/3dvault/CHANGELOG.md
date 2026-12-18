@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.14.3
 
 - OrcaSlicer plugin 1.5.2: OrcaSlicer doesn't let plugins read its settings file, so 1.5.1 still shared presets into the wrong folder when signed in to OrcaSlicer's cloud. The plugin now takes the folder from OrcaSlicer's log, and no longer asks to read the settings file.
 
