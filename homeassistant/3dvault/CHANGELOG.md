@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.15.0
 
 - Update check: once a day the server asks GitHub for the latest 3DVault release, like the Android app. Admins see a banner when a newer one is out, and Settings > System > Software updates shows this server's version, the release notes, how to update (Home Assistant add-on or Docker) and a Check now button. Only the release is asked for; nothing about the server is sent. It can be turned off there.
 - OrcaSlicer plugin 1.6.0: the OrcaSlicer page says when the server carries a newer plugin and installs it with one button (the old file is kept in the plugin's folder); restart OrcaSlicer to use it. Plugins before 1.6 can't do this, so install 1.6 once from Settings > Get the apps.
