@@ -120,6 +120,26 @@ def own_settings(name: str, spools: list[Spool], base: str) -> dict:
     return out
 
 
+# OrcaSlicer won't load a user preset without a version; used when no shared preset has one.
+DEFAULT_VERSION = "2.0.0.0"
+
+
+def _orca_version(db: Session) -> str:
+    """The version the shared presets from OrcaSlicer carry, so ours look the same age."""
+    rows = db.query(SlicerPreset.content).filter(SlicerPreset.deleted == False, ~SlicerPreset.name.like(PREFIX + "%"))  # noqa: E712
+    best = None
+    for (content,) in rows:
+        try:
+            v = json.loads(content or "{}").get("version")
+        except ValueError:
+            continue
+        if isinstance(v, str) and re.fullmatch(r"\d+(\.\d+){1,3}", v):
+            key = tuple(int(x) for x in v.split("."))
+            if best is None or key > best[0]:
+                best = (key, v)
+    return best[1] if best else DEFAULT_VERSION
+
+
 def sync(db: Session) -> list[str]:
     """Bring the "3DVault ..." filament presets in line with the spool library. Returns the
     names changed. Commits."""
@@ -127,6 +147,7 @@ def sync(db: Session) -> list[str]:
 
     wanted = plan(db.query(Spool).all())
     library = _system_filaments()
+    version = _orca_version(db)
     rows = {p.name: p for p in db.query(SlicerPreset).filter(SlicerPreset.kind == "filament", SlicerPreset.name.like(PREFIX + "%"))}
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     changed: list[SlicerPreset] = []
@@ -141,6 +162,7 @@ def sync(db: Session) -> list[str]:
             except ValueError:
                 current = {}
         content = {**current, **own_settings(name, spools, current.get("inherits") or base_preset(spools[0], library))}
+        content.setdefault("version", version)
         h = preset_hash(content)
         if p is None:
             p = SlicerPreset(kind="filament", name=name, base_id="")
