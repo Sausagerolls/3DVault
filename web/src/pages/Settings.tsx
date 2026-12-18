@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
-import { api, ApiError, BASE, directOrigin, formatBytes, type CameraConfig, type CameraDevice, type StorageDrive, type StorageStatus, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
+import { Link, useSearchParams } from "react-router-dom";
+import { api, ApiError, BASE, directOrigin, formatBytes, type CameraConfig, type CameraDevice, type StorageDrive, type StorageStatus, type UpdateStatus, type Collection, type Machine, type MachineKind, type Printer, type Rule, type SlicerProfile, type User } from "../api";
 import { HomeAssistantSettings, MachineSwitches } from "../components/HomeSwitches";
 import { useUser } from "../App";
 import { APP_LINKS } from "../appLinks";
@@ -13,7 +13,9 @@ const ADMIN_TABS: Tab[] = ["Users", "System"];
 
 export default function Settings() {
   const user = useUser();
-  const [tab, setTab] = useState<Tab>("Account");
+  const [params] = useSearchParams();
+  const asked = params.get("tab") as Tab | null;
+  const [tab, setTab] = useState<Tab>(asked && TABS.includes(asked) ? asked : "Account");
   return (
     <div className="page">
       <div className="page narrow" style={{ padding: 0 }}>
@@ -1574,6 +1576,69 @@ function Storage() {
 
 type JobSummary = { counts: Record<string, number>; recent_errors: { id: number; kind: string; payload: Record<string, unknown>; error: string }[] };
 
+function SoftwareUpdates() {
+  const run = useRun();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["updates"], queryFn: () => api<UpdateStatus>("/updates") });
+  const [checking, setChecking] = useState(false);
+  const u = q.data;
+  if (!u) return null;
+  const save = (next: UpdateStatus) => qc.setQueryData(["updates"], next);
+  const checked = u.checked_at ? new Date(u.checked_at * 1000).toLocaleString() : null;
+  return (
+    <section className="panel col">
+      <h2>Software updates</h2>
+      <div className="row wrap" style={{ gap: 10 }}>
+        <span>
+          This server runs <strong>3DVault {u.current}</strong>
+        </span>
+        {u.available ? (
+          <span className="chip warn">{u.latest} available</span>
+        ) : u.latest ? (
+          <span className="chip ok">Up to date</span>
+        ) : null}
+        <span className="spacer" />
+        <button
+          disabled={checking}
+          onClick={async () => {
+            setChecking(true);
+            await run(async () => save(await api<UpdateStatus>("/updates/check", { method: "POST" })));
+            setChecking(false);
+          }}
+        >
+          <Icon name="refresh" /> {checking ? "Checking…" : "Check now"}
+        </button>
+      </div>
+      {u.error && <div className="danger-text" style={{ fontSize: 13 }}>{u.error}</div>}
+      {u.available && (
+        <>
+          <p className="dim" style={{ margin: 0 }}>
+            {u.install === "addon"
+              ? "Update it from Home Assistant: Settings > Add-ons > 3DVault, then Update. Home Assistant may take a few hours to notice a new release; Check for updates in the Add-on Store speeds it up."
+              : "Pull the new image and recreate the container (on Unraid, Check for Updates then Apply Update on the Docker page). Your library and data are kept."}
+          </p>
+          {u.notes && <pre className="update-notes">{u.notes}</pre>}
+          <a className="link" href={u.url} target="_blank" rel="noopener noreferrer">
+            Release notes on GitHub
+          </a>
+        </>
+      )}
+      <label className="row" style={{ gap: 8 }}>
+        <input
+          type="checkbox"
+          checked={!!u.enabled}
+          onChange={(e) => run(async () => save(await api<UpdateStatus>("/updates/settings", { method: "PUT", json: { enabled: e.target.checked } })))}
+        />
+        <span>Check GitHub for a new release once a day</span>
+      </label>
+      <span className="faint" style={{ fontSize: 12 }}>
+        Only asks GitHub for the latest 3DVault release; nothing about this server or its library is sent.
+        {checked && ` Last checked ${checked}.`}
+      </span>
+    </section>
+  );
+}
+
 function System() {
   const run = useRun();
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => api<Record<string, string>>("/settings") });
@@ -1582,6 +1647,7 @@ function System() {
   const [token, setToken] = useState<string | null>(null);
   return (
     <div className="col" style={{ gap: 16 }}>
+      <SoftwareUpdates />
       <Storage />
       <section className="panel col">
         <h2>Library</h2>

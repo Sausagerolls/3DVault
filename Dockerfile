@@ -73,6 +73,8 @@ RUN if [ "$WITH_SLICER" = "true" ] && [ "$(uname -m)" = "x86_64" ]; then \
 COPY docker/entrypoint.sh /entrypoint.sh
 COPY docker/ha_options.py docker/ha_discovery.py /app/
 COPY slicer/orca/3dvault.py /app/plugins/3dvault.py
+# The release version, for Settings and the update check.
+COPY homeassistant/3dvault/config.yaml /app/addon-config.yaml
 RUN chmod +x /entrypoint.sh && mkdir -p /library /data /inbox
 EXPOSE 8000
 VOLUME ["/library", "/data", "/inbox"]

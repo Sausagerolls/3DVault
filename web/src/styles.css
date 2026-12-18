@@ -572,3 +572,9 @@ table.list input, table.list select { min-height: 28px; padding: 3px 8px; }
 .chip.warn { background: rgba(231, 181, 60, 0.14); border-color: transparent; color: var(--warn); }
 .warn-text { color: var(--warn); }
 .danger-text { color: var(--danger); }
+
+.update-banner .link { color: inherit; text-decoration: underline; }
+.update-notes {
+  margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 12px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+}

@@ -5,7 +5,7 @@
 # name = "3DVault"
 # description = "Shows your 3DVault library in OrcaSlicer and opens its files on the plate. Checks the filament a sliced plate needs against the spools loaded in your 3DVault printers, and shares your printer, process and filament presets between OrcaSlicers through 3DVault."
 # author = "3DVault"
-# version = "1.5.2"
+# version = "1.6.0"
 # ///
 """3DVault plugin for OrcaSlicer 2.5 and later.
 
@@ -29,6 +29,9 @@ from there go straight onto OrcaSlicer's plate through OrcaSlicer's orcaslicer:/
 
 It brings in the filament presets 3DVault makes from your spool library, and can set the
 plate's filaments to the spools loaded in the printer the printer preset sends to.
+
+When the 3DVault server carries a newer version of this plugin, the OrcaSlicer page offers to
+install it; the new version is used once OrcaSlicer is restarted.
 
 Set it up under Plugins > 3DVault > Settings: the 3DVault address (as in the print host
 settings, such as http://192.168.1.10:8000) and an API key. The print host API key you use to
@@ -641,6 +644,76 @@ def _quote(text: str) -> str:
 # ------------------------------------------------------------------ the plugin
 
 
+# ------------------------------------------------------------------ updating itself
+
+_VERSION_LINE = re.compile(r'^#\s*version\s*=\s*"([^"]+)"', re.M)
+BACKUP_DIR = "plugin_backups"
+
+
+def version_of(source: str) -> str:
+    m = _VERSION_LINE.search(source)
+    return m.group(1) if m else ""
+
+
+def version_key(v: str) -> tuple:
+    """Numeric parts, and a release is newer than its own beta (like 3DVault's other apps)."""
+    main, _, pre = v.strip().lstrip("v").partition("-")
+    nums = tuple(int(x) if x.isdigit() else 0 for x in main.split("."))
+    nums = nums + (0,) * (4 - len(nums))
+    return nums + ((1,) if not pre else (0, pre))
+
+
+def own_file() -> str:
+    return os.path.abspath(__file__)
+
+
+def own_version() -> str:
+    """This plugin's version, from its header, which OrcaSlicer reads too."""
+    try:
+        with open(own_file(), encoding="utf-8") as f:
+            return version_of(f.read(4096))
+    except OSError:
+        return ""
+
+
+def install_update(base_url: str, api_key: str, target: str | None = None, store: str | None = None) -> str:
+    """Replaces this plugin's file with the newer one the 3DVault server carries. The old file is
+    kept in the plugin's folder. OrcaSlicer uses the new one once it's restarted."""
+    target = target or own_file()
+    got = vault_request(base_url, api_key, "GET", "orca-plugin/source") or {}
+    source = got.get("source")
+    if not isinstance(source, str) or not source:
+        raise VaultError("3DVault didn't send the plugin.")
+    new, current = version_of(source), own_version() if target == own_file() else ""
+    if not current:
+        try:
+            with open(target, encoding="utf-8") as f:
+                current = version_of(f.read(4096))
+        except OSError:
+            current = ""
+    if not new:
+        raise VaultError("The plugin 3DVault sent has no version.")
+    if current and version_key(new) <= version_key(current):
+        return f"The plugin is up to date ({current})."
+    if "[tool.orcaslicer.plugin]" not in source or "def register_capabilities" not in source:
+        raise VaultError("What 3DVault sent doesn't look like the 3DVault plugin.")
+    try:
+        compile(source, target, "exec")
+    except SyntaxError as e:
+        raise VaultError(f"The plugin 3DVault sent doesn't run: {e}") from e
+    except Exception:
+        pass  # OrcaSlicer's checks may not allow compiling here; the header checks above remain
+    keep = os.path.join(store or _storage(), BACKUP_DIR)
+    os.makedirs(keep, exist_ok=True)
+    if os.path.exists(target):
+        shutil.copy2(target, os.path.join(keep, f"3dvault-{current or 'old'}.py"))
+    tmp = target + ".3dvault-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(source)
+    os.replace(tmp, target)
+    return f"Installed plugin {new}. Restart OrcaSlicer to use it."
+
+
 def _storage() -> str:
     return str(orca.host.plugin.storage())
 
@@ -903,6 +976,12 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
         if kind == "load_spools":
             self._load_spools()
             return
+        if kind == "about":
+            self.post_message(json.dumps({"about": {"version": own_version()}}))
+            return
+        if kind == "update_plugin":
+            self._update_plugin()
+            return
         if kind == "web":
             cfg = _settings(self)
             if not cfg["url"] or not cfg["api_key"]:
@@ -965,6 +1044,24 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
             out["printer"] = next((m.get("name") for m in machines if m.get("id") == target), "")
             out["rows"] = report(summary, machines, target)
         self.post_message(json.dumps(out))
+
+    def _update_plugin(self) -> None:
+        cfg = _settings(self)
+        if not cfg["url"] or not cfg["api_key"]:
+            self.post_message(json.dumps({"plugin_update": {"error": "Set the 3DVault address and API key under Plugins > 3DVault > Config first."}}))
+            return
+
+        def run():
+            try:
+                self.post_message(json.dumps({"plugin_update": {"text": install_update(cfg["url"], cfg["api_key"]), "done": True}}))
+            except Exception as e:
+                self.post_message(json.dumps({"plugin_update": {"error": f"Couldn't install the update ({e}). Download the plugin from 3DVault's Settings > Get the apps instead."}}))
+
+        import threading
+        try:
+            threading.Thread(target=run, daemon=True).start()
+        except Exception:
+            run()
 
     def _load_spools(self) -> None:
         """The plate's filaments from the printer's loaded spools. OrcaSlicer only lets preset

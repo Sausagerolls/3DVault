@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { orcaBridge } from "../api";
+import { api, orcaBridge } from "../api";
 import { SharedPresets } from "../pages/Settings";
 import { Icon, useToast } from "./ui";
 
@@ -31,10 +32,38 @@ type State = {
   sharing: boolean;
   plate?: { text?: string; error?: string };
   placing: boolean;
+  /** The plugin's own version; plugins before 1.6 don't say, so `aboutMissing` turns true. */
+  pluginVersion?: string;
+  aboutMissing?: boolean;
+  pluginUpdate?: { text?: string; error?: string; done?: boolean };
+  updating: boolean;
 };
-type Msg = Partial<State> & { only_sync?: boolean; opened?: boolean; open_error?: string };
+type Msg = Partial<State> & {
+  only_sync?: boolean;
+  opened?: boolean;
+  open_error?: string;
+  about?: { version?: string };
+  plugin_update?: { text?: string; error?: string; done?: boolean };
+};
 
-let state: State = { sharing: false, placing: false };
+/** Numeric parts, and a release is newer than its own beta. */
+export function newerVersion(a: string, b: string): boolean {
+  const key = (v: string) => {
+    const [main, pre] = v.replace(/^v/, "").split("-", 2);
+    const nums = main.split(".").map((x) => parseInt(x, 10) || 0);
+    while (nums.length < 4) nums.push(0);
+    return { nums, pre: pre ?? null };
+  };
+  const x = key(a);
+  const y = key(b);
+  for (let i = 0; i < 4; i++) if (x.nums[i] !== y.nums[i]) return x.nums[i] > y.nums[i];
+  if (x.pre === y.pre) return false;
+  if (x.pre === null) return true;
+  if (y.pre === null) return false;
+  return x.pre > y.pre;
+}
+
+let state: State = { sharing: false, placing: false, updating: false };
 const subs = new Set<() => void>();
 function set(patch: Partial<State>) {
   state = { ...state, ...patch };
@@ -65,11 +94,23 @@ function start() {
       set({ plate: d.plate, placing: false });
       return;
     }
+    if (d.about) {
+      set({ pluginVersion: d.about.version || "", aboutMissing: false });
+      return;
+    }
+    if (d.plugin_update) {
+      set({ pluginUpdate: d.plugin_update, updating: false });
+      return;
+    }
     if (d.opened !== undefined || d.only_sync) return;
     const fresh = !!d.when && d.when !== state.when;
     set({ rows: d.rows, when: d.when, printer: d.printer, problem: d.problem, error: d.error, printers: d.printers ?? state.printers });
     if (fresh && d.rows?.some((r) => r.state === "short")) say("Not enough filament loaded for the last slice. See the OrcaSlicer page.", true);
   });
+  bridge.postMessage({ type: "about" });
+  window.setTimeout(() => {
+    if (state.pluginVersion === undefined) set({ aboutMissing: true });
+  }, 4000);
   bridge.postMessage({ type: "refresh" });
   // Polling also lets the plugin share presets every few minutes.
   window.setInterval(() => bridge.postMessage({ type: "poll" }), 5000);
@@ -112,6 +153,71 @@ export function useOrca(): State {
   );
 }
 
+/** The newer plugin this server carries, if the one running in OrcaSlicer is older. */
+export function usePluginUpdate(s: State): string | null {
+  const info = useQuery({
+    queryKey: ["orca-plugin-info"],
+    queryFn: () => api<{ version: string }>("/orca-plugin/info"),
+    enabled: !!orcaBridge(),
+    staleTime: 3600 * 1000,
+    retry: false,
+  });
+  const server = info.data?.version;
+  if (!server) return null;
+  if (s.aboutMissing) return server;
+  if (s.pluginVersion && newerVersion(server, s.pluginVersion)) return server;
+  return null;
+}
+
+function PluginVersion({ s }: { s: State }) {
+  const update = usePluginUpdate(s);
+  const post = (d: unknown) => orcaBridge()?.postMessage(d);
+  if (s.pluginUpdate?.done)
+    return (
+      <section className="panel" style={{ marginBottom: 16 }}>
+        <div className="warn-text">{s.pluginUpdate.text}</div>
+      </section>
+    );
+  if (!update) return null;
+  return (
+    <section className="panel" style={{ marginBottom: 16 }}>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <span>
+          <b>Plugin {update} is available</b>
+          <span className="faint"> · this OrcaSlicer has {s.pluginVersion || "an older one"}</span>
+        </span>
+        <span className="spacer" />
+        {s.aboutMissing ? (
+          <Link to="/settings" className="btn small primary">
+            Get it in Settings
+          </Link>
+        ) : (
+          <button
+            className="small primary"
+            disabled={s.updating}
+            onClick={() => {
+              set({ updating: true, pluginUpdate: { text: "Installing…" } });
+              post({ type: "update_plugin" });
+            }}
+          >
+            Update plugin
+          </button>
+        )}
+      </div>
+      {s.aboutMissing && (
+        <div className="faint" style={{ fontSize: 13 }}>
+          This plugin can't update itself yet. Download it from Settings &gt; Get the apps and install it over this one; later versions update from here.
+        </div>
+      )}
+      {s.pluginUpdate && !s.pluginUpdate.done && (
+        <div className={s.pluginUpdate.error ? "danger-text" : "faint"} style={{ fontSize: 13 }}>
+          {s.pluginUpdate.error || s.pluginUpdate.text}
+        </div>
+      )}
+    </section>
+  );
+}
+
 const STATE: Record<string, [string, string]> = {
   ok: ["Enough loaded", "ok"],
   short: ["Not enough left", "warn"],
@@ -136,6 +242,7 @@ export function OrcaPage() {
   return (
     <div className="page narrow orca-page">
       <h1 style={{ marginBottom: 16 }}>OrcaSlicer</h1>
+      <PluginVersion s={s} />
 
       <section className="panel">
         <div className="row" style={{ marginBottom: 4 }}>

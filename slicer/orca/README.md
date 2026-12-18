@@ -98,3 +98,10 @@ choose Yes.
 Only the statistics and settings OrcaSlicer writes at the start and end of the G-code:
 `filament used [g]`, `filament_type`, `filament_colour` and `filament_settings_id`. From the
 G-code it sends nothing to 3DVault. Preset sharing sends the presets you chose to share.
+
+## Updating the plugin
+
+From 1.6 on, the OrcaSlicer page in the 3DVault tab says when your 3DVault server carries a
+newer plugin and installs it with **Update plugin**. The old file is kept in the plugin's own
+folder (`plugin_data/3dvault/plugin_backups`). Restart OrcaSlicer to use the new version.
+

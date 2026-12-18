@@ -305,6 +305,19 @@ export const directOrigin = (): string =>
   ROOT ? `${window.location.protocol}//${window.location.hostname}:${(window as unknown as { __VAULT_PORT__?: string }).__VAULT_PORT__ ?? "8000"}` : window.location.origin;
 export const BASE = ROOT + "/api/v1";
 
+/** GET /updates: admins get the whole answer, everyone else only `current`. */
+export type UpdateStatus = {
+  current: string;
+  latest?: string;
+  available?: boolean;
+  notes?: string;
+  url?: string;
+  checked_at?: number | null;
+  error?: string;
+  enabled?: boolean;
+  install?: "addon" | "docker";
+};
+
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...rest } = init;
   const headers = new Headers(rest.headers);

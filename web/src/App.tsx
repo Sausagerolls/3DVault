@@ -3,9 +3,9 @@ import { Suspense, createContext, lazy, useContext, useEffect, useState } from "
 import { PrintersPage } from "./components/Printing";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ROOT, type StorageStatus, type User } from "./api";
+import { api, ROOT, type StorageStatus, type UpdateStatus, type User } from "./api";
 import { Icon, ToastProvider } from "./components/ui";
-import { OrcaPage, useInOrca, useOrca } from "./components/Orca";
+import { OrcaPage, useInOrca, useOrca, usePluginUpdate } from "./components/Orca";
 import Library from "./pages/Library";
 import ModelPage from "./pages/ModelPage";
 import Upload, { setPendingDrop } from "./pages/Upload";
@@ -131,6 +131,17 @@ function Shell() {
         ? "The library is being moved to another drive. Uploads and changes wait until it's done."
         : null;
 
+  // Admins hear about a new release once per version, like the Android app's notice.
+  const updates = useQuery({
+    queryKey: ["updates"],
+    queryFn: () => api<UpdateStatus>("/updates"),
+    enabled: user.role === "admin",
+    refetchInterval: 6 * 3600 * 1000,
+  });
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem("update-dismissed") || "");
+  const updateNote =
+    updates.data?.available && updates.data.latest && updates.data.latest !== dismissed ? updates.data : null;
+
   const logout = async () => {
     await api("/auth/logout", { method: "POST" });
     qc.setQueryData(["me"], null);
@@ -138,8 +149,9 @@ function Shell() {
 
   const inOrca = useInOrca();
   const orca = useOrca();
+  const pluginUpdate = usePluginUpdate(orca);
   return (
-    <div className={storageNote ? "shell with-banner" : "shell"}>
+    <div className={storageNote || updateNote ? "shell with-banner" : "shell"}>
       <header className="topbar">
         <NavLink to="/" className="brand">
           <img src={`${ROOT}/favicon.svg`} alt="" />
@@ -187,7 +199,7 @@ function Shell() {
             <NavLink to="/orca" title="The last slice's filament, preset sharing and loaded spools">
               <Icon name="link" />
               <span className="label">OrcaSlicer</span>
-              {orca.rows?.some((r) => r.state === "short") && <span className="badge">!</span>}
+              {(orca.rows?.some((r) => r.state === "short") || !!pluginUpdate) && <span className="badge">!</span>}
             </NavLink>
           )}
           <NavLink to="/settings">
@@ -203,10 +215,32 @@ function Shell() {
           <Icon name="logout" />
         </button>
       </header>
-      {storageNote && (
+      {storageNote ? (
         <div className="storage-banner" role="status">
           <Icon name="warning" /> <span>{storageNote}</span>
         </div>
+      ) : (
+        updateNote && (
+          <div className="storage-banner update-banner" role="status">
+            <Icon name="download" />
+            <span>
+              3DVault {updateNote.latest} is available (this server runs {updateNote.current}).{" "}
+              <NavLink to="/settings?tab=System" className="link">
+                How to update
+              </NavLink>
+            </span>
+            <span className="spacer" />
+            <button
+              className="ghost small"
+              onClick={() => {
+                localStorage.setItem("update-dismissed", updateNote.latest || "");
+                setDismissed(updateNote.latest || "");
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        )
       )}
       <div className="main">
         <Routes>

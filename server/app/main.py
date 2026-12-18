@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -6,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import api_auth, api_cameras, api_home, api_misc, api_models, api_print, api_orca, api_printhost, api_slicersync, api_spools, api_storage, spoolpresets, storage
+from . import api_auth, api_cameras, api_home, api_misc, api_models, api_print, api_orca, api_printhost, api_slicersync, api_spools, api_storage, spoolpresets, storage, updates
 from .announce import announcer
 from .config import settings
 from .db import create_schema, init_engine, session_scope
@@ -30,11 +31,13 @@ async def lifespan(_: FastAPI):
         spoolpresets.sync_quietly(db)
     manager.start()
     await announcer.start(settings.port, app.version)
+    update_check = asyncio.create_task(updates.run_daily())
     yield
+    update_check.cancel()
     await announcer.stop()
 
 
-app = FastAPI(title="3DVault", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
+app = FastAPI(title="3DVault", version=updates.current_version(), docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
 app.include_router(api_auth.router)
 app.include_router(api_models.router)
 app.include_router(api_misc.router)
@@ -47,6 +50,7 @@ app.include_router(api_printhost.queue_router)
 app.include_router(api_storage.router)
 app.include_router(api_slicersync.router)
 app.include_router(api_orca.router)
+app.include_router(updates.router)
 
 
 @app.get("/api/health")
