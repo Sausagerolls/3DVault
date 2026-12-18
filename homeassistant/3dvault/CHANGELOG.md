@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- OrcaSlicer plugin 1.5.2: OrcaSlicer doesn't let plugins read its settings file, so 1.5.1 still shared presets into the wrong folder when signed in to OrcaSlicer's cloud. The plugin now takes the folder from OrcaSlicer's log, and no longer asks to read the settings file.
+
 ## 1.14.2
 
 - OrcaSlicer plugin 1.5.1: preset sharing uses the preset folder OrcaSlicer actually loads (your account's folder when signed in to OrcaSlicer's cloud), so the spool presets show up. It asks once to read OrcaSlicer's settings file for this.

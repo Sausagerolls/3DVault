@@ -5,7 +5,7 @@
 # name = "3DVault"
 # description = "Shows your 3DVault library in OrcaSlicer and opens its files on the plate. Checks the filament a sliced plate needs against the spools loaded in your 3DVault printers, and shares your printer, process and filament presets between OrcaSlicers through 3DVault."
 # author = "3DVault"
-# version = "1.5.1"
+# version = "1.5.2"
 # ///
 """3DVault plugin for OrcaSlicer 2.5 and later.
 
@@ -424,27 +424,41 @@ def read_info(path: str) -> dict:
     return out
 
 
-CONF_NAME = "OrcaSlicer.conf"
+_USER_LINE = re.compile(r"load_user_presets\d* entry and user is: ?(\S*)")
 
 
-def preset_folder_setting(data: str) -> str:
-    """The user preset folder OrcaSlicer loads, from its settings file (app.preset_folder): the
-    account id when signed in to OrcaSlicer's cloud. Empty when it can't be read."""
+def preset_folder_from_log(log_dir: str, pid: int | None = None) -> str:
+    """The user preset folder OrcaSlicer loaded, from its log ("load_user_presets... user is: X"):
+    the account id when signed in to OrcaSlicer's cloud. Plugins can't read OrcaSlicer.conf, which
+    holds the same thing. Empty when no log says."""
     try:
-        with open(os.path.join(data, CONF_NAME), encoding="utf-8") as f:
-            text = "".join(line for line in f if not line.lstrip().startswith("#"))
-        value = (json.loads(text).get("app") or {}).get("preset_folder") or ""
-    except (OSError, ValueError, AttributeError):
+        logs = [os.path.join(log_dir, n) for n in os.listdir(log_dir) if n.startswith("debug_") and ".log" in n and not n.endswith(".enc")]
+    except OSError:
         return ""
-    return value if isinstance(value, str) and _safe_name(value) else ""
+    logs.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    own = [p for p in logs if f"_{pid}.log" in os.path.basename(p)] if pid else []
+    for path in (own or logs)[:3]:
+        found = ""
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if "entry and user is:" in line:
+                        m = _USER_LINE.search(line)
+                        if m:
+                            found = m.group(1) or "default"
+        except OSError:
+            continue
+        if found and _safe_name(found):
+            return found
+    return ""
 
 
-def user_folder(data: str, current_printer: str = "") -> str | None:
+def user_folder(data: str, current_printer: str = "", pid: int | None = None) -> str | None:
     """The folder of the presets in use: user/<account id> when signed in to OrcaSlicer's cloud,
-    otherwise user/default. OrcaSlicer's own setting decides; failing that, the one holding the
+    otherwise user/default. The folder OrcaSlicer's log says it loaded decides; failing that, the one holding the
     printer preset in use, then the newest."""
     root = os.path.join(data, "user")
-    setting = preset_folder_setting(data)
+    setting = preset_folder_from_log(os.path.join(data, "log"), pid)
     if setting and os.path.isdir(os.path.join(root, setting)):
         return os.path.join(root, setting)
     try:
@@ -995,7 +1009,7 @@ class VaultTab(orca.pages.PagesPluginCapabilityBase):
             current = str(orca.host.preset_bundle().current_printer_preset().config_value("printer_settings_id") or "")
         except Exception:
             pass
-        folder = user_folder(data, current)
+        folder = user_folder(data, current, os.getpid())
         if folder is None:
             self.post_message(json.dumps({"only_sync": True, "sync": {"error": "Couldn't find OrcaSlicer's user presets folder."}}))
             return
@@ -1070,9 +1084,6 @@ class VaultPlugin(orca.base):
                 data = default_data_dir()
             users = os.path.join(data, "user")
             orca.request_permissions(fs_readwrite=sorted({users + "/*", os.path.realpath(users) + "/*"}))
-            # OrcaSlicer's settings file, read only for which user preset folder it loads.
-            conf = os.path.join(data, CONF_NAME)
-            orca.request_permissions(fs_read=sorted({conf, os.path.realpath(conf)}))
         except Exception:
             pass
         # A thread for the OrcaSlicer page's "Use loaded spools" button (preset changes can't run
