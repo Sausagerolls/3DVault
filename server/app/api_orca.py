@@ -78,3 +78,16 @@ def key_session(key: str = Form(""), next: str = Form("/"), db: Session = Depend
     response = RedirectResponse(target, status_code=303)
     api_auth._set_cookie(response, issue_token(db, token.user, "session", "OrcaSlicer"))
     return response
+
+
+# The plugin ships in the image; in a checkout it's in the repository's slicer folder.
+PLUGIN_PATHS = [Path("/app/plugins/3dvault.py"), Path(__file__).resolve().parents[2] / "slicer" / "orca" / "3dvault.py"]
+
+
+@router.get("/orca-plugin")
+def orca_plugin(user: User = Depends(current_user)):
+    """The OrcaSlicer plugin that matches this server, for Settings > Get the apps."""
+    for path in PLUGIN_PATHS:
+        if path.is_file():
+            return FileResponse(path, filename="3dvault.py", media_type="text/x-python")
+    raise HTTPException(404, "The OrcaSlicer plugin isn't included with this server.")

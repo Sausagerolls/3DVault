@@ -80,9 +80,15 @@ function GetTheApps() {
               <span className="dim">{a.detail}</span>
             </div>
             {a.url ? (
-              <a className="btn" href={a.url} target="_blank" rel="noopener noreferrer">
-                {a.action}
-              </a>
+              a.download ? (
+                <a className="btn" href={a.url} download="3dvault.py">
+                  {a.action}
+                </a>
+              ) : (
+                <a className="btn" href={a.url} target="_blank" rel="noopener noreferrer">
+                  {a.action}
+                </a>
+              )
             ) : (
               <span className="dim" style={{ whiteSpace: "nowrap" }}>Coming soon</span>
             )}

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Settings > Get the apps has the OrcaSlicer plugin, served by your 3DVault so it always matches
+  the server.
+- OrcaSlicer plugin 1.4.2: the 3DVault tab goes straight to 3DVault instead of showing the
+  plugin's old page first. That page now only appears when 3DVault can't be reached.
+
 ## 1.13.1
 
 - OrcaSlicer plugin 1.4.1: the 3DVault tab opens on a new OrcaSlicer page in the web app's menu

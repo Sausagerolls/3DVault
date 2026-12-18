@@ -5,7 +5,7 @@
 # name = "3DVault"
 # description = "Shows your 3DVault library in OrcaSlicer and opens its files on the plate. Checks the filament a sliced plate needs against the spools loaded in your 3DVault printers, and shares your printer, process and filament presets between OrcaSlicers through 3DVault."
 # author = "3DVault"
-# version = "1.4.1"
+# version = "1.4.2"
 # ///
 """3DVault plugin for OrcaSlicer 2.5 and later.
 
@@ -629,8 +629,12 @@ h2{font-size:15px;margin:0 0 4px}.dim{color:var(--orca-text-secondary,#777)}
 .dot{display:inline-block;width:12px;height:12px;border-radius:6px;border:1px solid rgba(128,128,128,.5);vertical-align:-2px;margin-right:6px}
 .ok{color:#2e9e5b}.short{color:#d9822b}.none{color:#999}.err{color:#d33}
 ul{margin:6px 0 0 18px;padding:0}button{padding:5px 12px}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#main{display:none}
 </style></head><body>
-<div id="web" class="dim" style="margin-bottom:16px">Opening 3DVault…</div>
+<div id="loading" class="dim">Opening 3DVault…</div>
+<div id="main">
+<div id="web" class="dim" style="margin-bottom:16px"></div>
 <div style="display:flex;justify-content:space-between;align-items:center">
 <div><h2>Filament for the last slice</h2><div id="sub" class="dim"></div></div><button id="refresh">Refresh</button></div>
 <div id="out" class="dim" style="margin-top:12px">Loading…</div>
@@ -639,6 +643,7 @@ ul{margin:6px 0 0 18px;padding:0}button{padding:5px 12px}
 <button id="syncnow">Share Now</button></div>
 <h2 style="margin-top:22px">Printers in 3DVault</h2>
 <div id="printers" class="dim">Loading…</div>
+</div>
 <script>
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function renderPrinters(d){
@@ -686,6 +691,13 @@ function render(d){
 function showWeb(w){
   var el=document.getElementById("web");
   if(w.error){
+    // Only now show the plugin's own page, with the reason 3DVault can't be shown.
+    document.getElementById("loading").style.display="none";
+    if(document.getElementById("main").style.display!=="block"){
+      document.getElementById("main").style.display="block";
+      orca.postMessage({type:"refresh"});
+      if(!window.__polling){window.__polling=setInterval(function(){orca.postMessage({type:"poll"});},5000);}
+    }
     el.innerHTML='<span class="err">'+esc(w.error)+'</span> <button id="retry">Open 3DVault</button>';
     document.getElementById("retry").onclick=function(){el.textContent="Opening 3DVault…";orca.postMessage({type:"web"});};
     return;
@@ -699,8 +711,6 @@ orca.onMessage(function(d){ if(typeof d==="string"){try{d=JSON.parse(d);}catch(e
 orca.postMessage({type:"web"});
 document.getElementById("refresh").onclick=function(){orca.postMessage({type:"refresh"});};
 document.getElementById("syncnow").onclick=function(){document.getElementById("sync").textContent="Sharing…";orca.postMessage({type:"sync"});};
-orca.postMessage({type:"refresh"});
-setInterval(function(){orca.postMessage({type:"poll"});},5000);
 </script></body></html>"""
 
 

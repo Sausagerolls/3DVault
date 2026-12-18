@@ -9,7 +9,8 @@ When you slice for a 3DVault print host, it only looks at that printer's spools.
 
 ## Install
 
-1. Download `3dvault.py` from this folder, or from the 3DVault release on GitHub.
+1. Download `3dvault.py` from Settings > Get the apps in 3DVault, from this folder, or from the
+   3DVault release on GitHub.
 2. In OrcaSlicer, open the Plugins window and choose **Install local plugin**, then pick the file.
 3. In the plugin's settings, enter:
    - the 3DVault address, such as `http://192.168.1.10:8000` (on Home Assistant, port 8000 of
