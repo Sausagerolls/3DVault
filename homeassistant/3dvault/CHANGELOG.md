@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.14.2
 
 - OrcaSlicer plugin 1.5.1: preset sharing uses the preset folder OrcaSlicer actually loads (your account's folder when signed in to OrcaSlicer's cloud), so the spool presets show up. It asks once to read OrcaSlicer's settings file for this.
 
